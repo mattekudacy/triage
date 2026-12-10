@@ -378,6 +378,16 @@ classifier = HybridClassifier(llm=LLMClassifier(), confidence_threshold=0.7)
 PYTHONPATH=. python scripts/hybrid_ambiguity_accuracy.py --confidence-threshold 0.7
 ```
 
+Separate runs mix the threshold's effect with run-to-run noise, so to choose a value use `--sweep`: it calls the model once per entry, scores every threshold against those same answers using training data only (corpora A, B, C and the ambiguous corpus), and suggests one. Then score that single value on held-out corpora D and E, once:
+
+```bash
+PYTHONPATH=. python scripts/hybrid_ambiguity_accuracy.py --sweep --repeats 3 --out sweep.json
+PYTHONPATH=. python scripts/hybrid_ambiguity_accuracy.py --score-holdout \
+    --confidence-threshold <chosen> --out holdout.json
+```
+
+No recommended value is published yet: this sweep has not been run against a real model.
+
 ### Accuracy on the synthetic suite
 
 `HybridClassifier` is tested against the same `CASES + SEMANTIC_CASES` (31 cases) as `LLMClassifier`:

@@ -90,6 +90,9 @@ Items are grouped by urgency. Within each group, order is rough priority.
   threshold is chosen and measured, `known-limitations.md`'s "guilty until proven
   innocent" guidance for `HybridClassifier`'s *default* (ungated) behavior still stands
   — the mechanism existing doesn't help until someone turns it on with a real number.
+  **Update:** the measurement tooling is built (`--sweep` picks a value from training data,
+  `--score-holdout` scores it once on D and E), but **neither has been run against a real
+  model, so no threshold is chosen yet**.
 - **MCP JSON-RPC error-code extraction helper** — corpus E scoping step 3 (MCP half
   only): a small opt-in helper that reads `McpError.error.code` and populates
   `Step.metadata["json_rpc_code"]`, so `RulesClassifier`'s structured-code matching

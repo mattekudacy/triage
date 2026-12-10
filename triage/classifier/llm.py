@@ -156,7 +156,12 @@ _CONFIDENCE_SYSTEM_PROMPT = (
 # dropped, not rejected), so an out-of-range negative silently became a valid
 # in-range positive instead of being clamped to 0.0 downstream. Caught by
 # tests/test_classifier_llm.py::test_confidence_parsing_is_conservative_on_malformed_input.
-_CONFIDENCE_NUMBER_RE = re.compile(r"(-?\d*\.?\d+)")
+_CONFIDENCE_NUMBER_RE = re.compile(
+    r"(-?\d*\.?\d+)"
+    # Optional scale: without it "10%" or "7/10" read as 10 / 7 and clamped to
+    # 1.0, turning a low-confidence answer into a fully trusted one.
+    r"(?:\s*(?P<percent>%)|\s*(?:/|out of)\s*(?P<scale>\d*\.?\d+))?"
+)
 
 
 class LLMClassifier:
@@ -368,10 +373,8 @@ class LLMClassifier:
         for ln in lines[1:] or lines:
             match = _CONFIDENCE_NUMBER_RE.search(ln)
             if match:
-                try:
-                    confidence = float(match.group(1))
-                except ValueError:
-                    confidence = 0.0
+                scale = 100.0 if match["percent"] else float(match["scale"] or 1)
+                confidence = float(match.group(1)) / scale if scale else 0.0
                 break
         confidence = max(0.0, min(1.0, confidence))
         return ClassificationResult(failure_type=failure_type, confidence=confidence)
