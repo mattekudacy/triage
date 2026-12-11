@@ -49,7 +49,7 @@ docstring and docs/concepts/classifiers.md's "Open by default" note.
     ANTHROPIC_API_KEY=sk-ant-... PYTHONPATH=. python scripts/hybrid_ambiguity_accuracy.py
 
     TRIAGE_LLM_BASE_URL=https://ollama.com/v1 \\
-    TRIAGE_LLM_API_KEY=... TRIAGE_LLM_MODEL=gpt-oss:120b-cloud TRIAGE_LLM_MAX_TOKENS=500 \\
+    TRIAGE_LLM_API_KEY=... TRIAGE_LLM_MODEL=gpt-oss:120b TRIAGE_LLM_MAX_TOKENS=500 \\
     PYTHONPATH=. python scripts/hybrid_ambiguity_accuracy.py
 
 Pass --confidence-threshold to score HybridClassifier's confidence-gated
@@ -160,19 +160,14 @@ def _check_backend_installed(base_url: str | None) -> None:
 
 
 def _sanity_check(clf: LLMClassifier) -> None:
-    """See llm_classifier_accuracy.py's version for the full rationale."""
-    t = Trajectory()
-    t.append(Step(index=0, action="test", error="HTTP 429 Too Many Requests"))
-    got = clf.classify(t, "task")
-    if got != FailureType.EXTERNAL_FAULT:
+    """Refuse to score a backend that cannot answer a trivial case. Uses
+    _call() so an auth, model-name or network error is shown as itself
+    instead of as the UNKNOWN that classify() would turn it into."""
+    raw = _call(clf, {"error": "HTTP 429 Too Many Requests"}, _SYSTEM_PROMPT)
+    if clf._parse_response(raw) != FailureType.EXTERNAL_FAULT:
         print(
-            "SANITY CHECK FAILED: LLMClassifier returned "
-            f"{got.value!r} for an unambiguous '429 Too Many Requests' string "
-            "(expected 'external_fault'). classify() returns UNKNOWN both on "
-            "ANY error (network/auth/bad model/unreachable base_url) AND on a "
-            "successful call with empty content (reasoning-model token budget "
-            "too small — try --max-tokens 500). Refusing to score against a "
-            "classifier that fails this trivially.",
+            "SANITY CHECK FAILED: expected 'external_fault' for an unambiguous "
+            f"'429 Too Many Requests', the model replied {raw[:200]!r}.",
             file=sys.stderr,
         )
         raise SystemExit(1)

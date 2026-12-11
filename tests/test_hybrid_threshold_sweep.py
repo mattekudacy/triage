@@ -170,3 +170,24 @@ def test_main_runs_end_to_end_with_stub_model(script, monkeypatch, tmp_path, cap
     assert json.loads(out.read_text())["samples"]
     printed = capsys.readouterr().out
     assert ("Corpus E" in printed) == (argv[0] == "--score-holdout")
+
+
+def test_sanity_check_shows_the_underlying_error(script, monkeypatch):
+    llm = stub_llm(monkeypatch)
+
+    def boom(prompt, system_prompt=""):
+        raise RuntimeError("model 'x' not found")
+
+    monkeypatch.setattr(llm, "_call_sync", boom)
+    with pytest.raises(SystemExit, match="RuntimeError: model 'x' not found"):
+        script._sanity_check(llm)
+
+
+def test_sanity_check_shows_a_wrong_reply(script, monkeypatch, capsys):
+    with pytest.raises(SystemExit):
+        script._sanity_check(stub_llm(monkeypatch, reply="timeout"))
+    assert "replied 'timeout'" in capsys.readouterr().err
+
+
+def test_sanity_check_passes_on_expected_reply(script, monkeypatch):
+    script._sanity_check(stub_llm(monkeypatch, reply="external_fault"))
