@@ -386,7 +386,7 @@ PYTHONPATH=. python scripts/hybrid_ambiguity_accuracy.py --score-holdout \
     --confidence-threshold <chosen> --out holdout.json
 ```
 
-No recommended value is published yet: this sweep has not been run against a real model.
+No value is recommended. Measured with `openai/gpt-oss-120b` on Groq, a threshold of 0.9 cost more correct recoveries on held-out data than the wrong answers it removed — see [Known limitations](../known-limitations.md).
 
 ### Accuracy on the synthetic suite
 

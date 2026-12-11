@@ -90,9 +90,9 @@ Items are grouped by urgency. Within each group, order is rough priority.
   threshold is chosen and measured, `known-limitations.md`'s "guilty until proven
   innocent" guidance for `HybridClassifier`'s *default* (ungated) behavior still stands
   — the mechanism existing doesn't help until someone turns it on with a real number.
-  **Update:** the measurement tooling is built (`--sweep` picks a value from training data,
-  `--score-holdout` scores it once on D and E), but **neither has been run against a real
-  model, so no threshold is chosen yet**.
+  **Measured 2026-12-11 (`openai/gpt-oss-120b`, Groq): negative result.** No threshold is
+  recommended and the default stays `None`. See `docs/known-limitations.md`'s "A confidence
+  threshold does not close the precision gap either".
 - **MCP JSON-RPC error-code extraction helper** — corpus E scoping step 3 (MCP half
   only): a small opt-in helper that reads `McpError.error.code` and populates
   `Step.metadata["json_rpc_code"]`, so `RulesClassifier`'s structured-code matching
@@ -121,11 +121,9 @@ API shape and needs no waitlist or key — same relationship Ollama has to Anthr
   for free once built, by defining that same method. No separate gating mechanism needed
   here anymore; `SystemOneClassifier`'s job is a (hopefully better-calibrated) confidence
   *source*, not a new consumer.
-- **Calibrate the threshold against our own corpora** — set it using corpora A/B/C +
-  `error_corpus_ambiguous.json` (training data), then score held-out D and E exactly
-  once. Scoring against D/E to *pick* the threshold burns them as held-out data — don't.
-  Applies equally to `LLMClassifier`'s confidence (available now) and any future
-  `SystemOneClassifier` confidence — neither has been calibrated yet.
+- ~~**Calibrate the threshold against our own corpora**~~ — done for `LLMClassifier` with
+  one model, negative result (see "Feature completeness" above). D and E are used up for
+  this question. A future `SystemOneClassifier` confidence is still uncalibrated.
 - **A CI-enforceable accuracy floor for the semantic classifier** — not possible today
   because LLM answers vary run to run. If Laya's answers are stable enough, this
   becomes possible for the first time, pinned to a specific Laya model version.

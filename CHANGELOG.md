@@ -18,8 +18,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **`scripts/hybrid_ambiguity_accuracy.py --sweep` / `--score-holdout`.** `--sweep` scores
   every `confidence_threshold` from one set of model calls on training data and suggests one;
-  `--score-holdout` scores a chosen value on corpora D and E. No threshold has been measured
-  or recommended yet.
+  `--score-holdout` scores a chosen value on corpora D and E. Measured with
+  `openai/gpt-oss-120b` on Groq, 0.9 was not worth it on held-out data, so no threshold is
+  recommended and the default stays `None`.
 - **`ClassificationResult`, `LLMClassifier.classify_with_confidence()` /
   `aclassify_with_confidence()`, and `HybridClassifier(confidence_threshold=...)`.**
   Built in direct response to a measured negative result, not speculatively: a prompt-only

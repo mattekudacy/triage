@@ -79,7 +79,8 @@ calls on training data only (corpora A, B, C and the ambiguous corpus) and sugge
 `--score-holdout --confidence-threshold X` then scores that value on corpora D and E. Run the
 second one once: trying another value after seeing the result turns D and E into training data.
 Both modes abort on a failed or empty model reply, since counting it as `unknown` would
-flatter the result. Neither has been run against a real model yet.
+flatter the result. Both were run once against `openai/gpt-oss-120b` on Groq (2026-12-11): no
+threshold proved worth recommending. See `docs/known-limitations.md`.
 
 `bench_synthetic.py` is a *mechanism* demo, not an accuracy measurement: the tasks are
 constructed so the correct recovery hint changes the outcome. It shows that routing works,
