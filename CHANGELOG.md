@@ -7,8 +7,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **`classify_with_confidence()` no longer reads `10%` or `7/10` as full confidence.** The
+  parser took the first number and clamped it to 1.0, so a low-confidence reply written as a
+  percentage or fraction passed any `confidence_threshold`. `%`, `/N` and `out of N` are now
+  scaled.
+
 ### Added
 
+- **`scripts/hybrid_ambiguity_accuracy.py --sweep` / `--score-holdout`.** `--sweep` scores
+  every `confidence_threshold` from one set of model calls on training data and suggests one;
+  `--score-holdout` scores a chosen value on corpora D and E. Measured with
+  `openai/gpt-oss-120b` on Groq, 0.9 was not worth it on held-out data, so no threshold is
+  recommended and the default stays `None`.
 - **`ClassificationResult`, `LLMClassifier.classify_with_confidence()` /
   `aclassify_with_confidence()`, and `HybridClassifier(confidence_threshold=...)`.**
   Built in direct response to a measured negative result, not speculatively: a prompt-only

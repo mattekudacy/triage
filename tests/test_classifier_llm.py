@@ -691,6 +691,11 @@ def test_confidence_uses_confidence_prompt_not_plain_system_prompt():
         ("external_fault\nnot a number", 0.0),  # unparseable -> conservative 0.0
         ("external_fault", 0.0),  # no second line at all -> conservative 0.0
         ("external_fault\n\n0.6", 0.6),  # blank line between category and score
+        ("external_fault\n85%", 0.85),  # percentage, not 85 clamped to 1.0
+        ("external_fault\n10 %", 0.1),
+        ("external_fault\n7/10", 0.7),
+        ("external_fault\n8 out of 10", 0.8),
+        ("external_fault\n3/0", 0.0),  # nonsense scale -> conservative 0.0
     ],
 )
 def test_confidence_parsing_is_conservative_on_malformed_input(raw, expected_confidence):

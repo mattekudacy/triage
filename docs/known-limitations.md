@@ -201,6 +201,46 @@ tuning cycle. Corpus E should be generated either to test such a structural appr
 confirm this finding is not an artifact of corpus D's particular source mix before committing
 to that redesign.
 
+### A confidence threshold does not close the precision gap either
+
+Measured 2026-12-11 with `openai/gpt-oss-120b` on Groq (`--max-tokens 500`), using
+`scripts/hybrid_ambiguity_accuracy.py`.
+
+**Training data** (`--sweep --repeats 3`: corpora A, B, C and the ambiguous corpus; 23 entries
+reached the model, 3 calls each; no malformed confidence replies):
+
+| Threshold | True unknowns overridden | Answerable failures recovered | Score |
+|---|---|---|---|
+| none | 55/57 | 12/12 | not scored |
+| 0.9 | 41/57 | 12/12 | 0.640 |
+| 0.965 (script's suggestion) | 7/57 | 5/12 | 0.647 |
+
+Refusing every answer scores 0.5, so no threshold does much better than that. 0.965 was
+rejected: it only holds between 0.96 and 0.97 and loses more than half the recoveries. 0.9 was
+the highest tabulated value that lost none, and was the one value taken to held-out data.
+
+**Held out** (`--score-holdout --confidence-threshold 0.9`, run once):
+
+| Corpus | Configuration | Self-healing | Routing-sensitive | Unknown kept | Precision |
+|---|---|---|---|---|---|
+| D | rules only | 6/7 | 1/12 | 1/1 | 7/7 |
+| D | hybrid, no threshold | 7/7 | 10/12 | 0/1 | 17/20 |
+| D | hybrid, 0.9 | 7/7 | 8/12 | 0/1 | 15/18 |
+| E | rules only | 6/6 | 4/9 | 1/1 | 10/10 |
+| E | hybrid, no threshold | 6/6 | 7/9 | 0/1 | 13/16 |
+| E | hybrid, 0.9 | 6/6 | 6/9 | 0/1 | 12/14 |
+
+Across D and E the threshold cost 3 routing-sensitive recoveries (17/21 to 14/21), removed 1
+wrong answer (6 to 5) and kept neither true unknown. **No threshold is recommended, and the
+default stays `None`.** For this model, self-reported confidence does not separate right
+answers from guesses well enough to gate on.
+
+Limits of this result: one model on one provider; the 12 answerable training samples are 4
+hand-written entries asked 3 times; D and E hold only 2 true unknowns between them; and the two
+hybrid configurations use different prompts and separate calls, so a difference of one or two
+entries may be sampling noise. D and E have now been used for this question, so do not try
+another threshold against them.
+
 ### Corpus E scoping: what a "structural signal" concretely looks like
 
 The paragraph above says the next `rules.py` cycle needs a structural change, not more

@@ -49,7 +49,7 @@ docstring and docs/concepts/classifiers.md's "Open by default" note.
     ANTHROPIC_API_KEY=sk-ant-... PYTHONPATH=. python scripts/hybrid_ambiguity_accuracy.py
 
     TRIAGE_LLM_BASE_URL=https://ollama.com/v1 \\
-    TRIAGE_LLM_API_KEY=... TRIAGE_LLM_MODEL=gpt-oss:120b-cloud TRIAGE_LLM_MAX_TOKENS=500 \\
+    TRIAGE_LLM_API_KEY=... TRIAGE_LLM_MODEL=gpt-oss:120b TRIAGE_LLM_MAX_TOKENS=500 \\
     PYTHONPATH=. python scripts/hybrid_ambiguity_accuracy.py
 
 Pass --confidence-threshold to score HybridClassifier's confidence-gated
@@ -60,9 +60,26 @@ given here because it needs calibrating against your own labeled data:
 
     PYTHONPATH=. python scripts/hybrid_ambiguity_accuracy.py --confidence-threshold 0.7
 
+Picking a threshold: --sweep and --score-holdout
+------------------------------------------------
+Comparing separate runs mixes the threshold's effect with run-to-run noise.
+--sweep calls the model once per entry, then scores every threshold against
+those same answers (replayed through HybridClassifier's real gate) and
+suggests one. It reads training data only: corpus A, B, C and the ambiguous
+corpus. Only entries RulesClassifier leaves UNKNOWN reach the model.
+
+--score-holdout then scores the chosen value on corpora D and E. Run it once:
+trying another value after seeing the result turns D and E into training data.
+
+    PYTHONPATH=. python scripts/hybrid_ambiguity_accuracy.py \\
+        --sweep --repeats 3 --out sweep.json
+    PYTHONPATH=. python scripts/hybrid_ambiguity_accuracy.py \\
+        --score-holdout --confidence-threshold <chosen> --out holdout.json
+
 Run:
     PYTHONPATH=. .venv/bin/python scripts/hybrid_ambiguity_accuracy.py \\
-        [--model MODEL] [--max-tokens N] [--confidence-threshold FLOAT]
+        [--model MODEL] [--max-tokens N] [--confidence-threshold FLOAT] \\
+        [--sweep [--repeats N] | --score-holdout] [--out FILE]
 """
 
 from __future__ import annotations
@@ -71,15 +88,28 @@ import argparse
 import json
 import os
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
+from triage.classifier.base import ClassificationResult
 from triage.classifier.hybrid import HybridClassifier
-from triage.classifier.llm import LLMClassifier
+from triage.classifier.llm import (
+    _CONFIDENCE_NUMBER_RE,
+    _CONFIDENCE_SYSTEM_PROMPT,
+    _SYSTEM_PROMPT,
+    LLMClassifier,
+    _is_retryable,
+)
+from triage.classifier.rules import RulesClassifier
 from triage.taxonomy import FailureType, Step
 from triage.trajectory import Trajectory
 
 CORPUS_PATH = Path("tests/data/error_corpus_ambiguous.json")
+_TRAINING_PATHS = [Path(f"tests/data/error_corpus_{n}.json") for n in "abc"] + [CORPUS_PATH]
+_HOLDOUT_PATHS = [Path(f"tests/data/error_corpus_{n}.json") for n in "de"]
+_SELF_HEALING = {"external_fault", "timeout"}
+_ROUTING_SENSITIVE = {"wrong_tool_called", "schema_mismatch"}
 _DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434/v1"
 _DEFAULT_OLLAMA_MODEL = "llama3.2"
 _DEFAULT_ANTHROPIC_MODEL = "claude-haiku-4-5-20251001"
@@ -109,6 +139,7 @@ def _trajectory_for(entry: dict[str, Any]) -> Trajectory:
             action="test",
             error=entry["error"],
             exception_type=entry.get("exception_type"),
+            metadata=entry.get("metadata") or {},
         )
     )
     return t
@@ -129,22 +160,217 @@ def _check_backend_installed(base_url: str | None) -> None:
 
 
 def _sanity_check(clf: LLMClassifier) -> None:
-    """See llm_classifier_accuracy.py's version for the full rationale."""
-    t = Trajectory()
-    t.append(Step(index=0, action="test", error="HTTP 429 Too Many Requests"))
-    got = clf.classify(t, "task")
-    if got != FailureType.EXTERNAL_FAULT:
+    """Refuse to score a backend that cannot answer a trivial case. Uses
+    _call() so an auth, model-name or network error is shown as itself
+    instead of as the UNKNOWN that classify() would turn it into."""
+    raw = _call(clf, {"error": "HTTP 429 Too Many Requests"}, _SYSTEM_PROMPT)
+    if clf._parse_response(raw) != FailureType.EXTERNAL_FAULT:
         print(
-            "SANITY CHECK FAILED: LLMClassifier returned "
-            f"{got.value!r} for an unambiguous '429 Too Many Requests' string "
-            "(expected 'external_fault'). classify() returns UNKNOWN both on "
-            "ANY error (network/auth/bad model/unreachable base_url) AND on a "
-            "successful call with empty content (reasoning-model token budget "
-            "too small — try --max-tokens 500). Refusing to score against a "
-            "classifier that fails this trivially.",
+            "SANITY CHECK FAILED: expected 'external_fault' for an unambiguous "
+            f"'429 Too Many Requests', the model replied {raw[:200]!r}.",
             file=sys.stderr,
         )
         raise SystemExit(1)
+
+
+# ── --sweep / --score-holdout ────────────────────────────────────────────────
+
+
+class _Replay:
+    """Hands HybridClassifier one recorded answer, so thresholds are scored by
+    the library's own gate rather than a copy of it."""
+
+    def __init__(self, result: ClassificationResult) -> None:
+        self._result = result
+
+    def classify_with_confidence(self, trajectory: Trajectory, task: str) -> ClassificationResult:
+        return self._result
+
+
+def _call(llm: LLMClassifier, entry: dict[str, Any], system_prompt: str) -> str:
+    """One model call that aborts on failure. The public classify() methods
+    turn any error into UNKNOWN, which here would be scored as a correct,
+    cautious answer."""
+    prompt = llm._build_prompt(_trajectory_for(entry), "task")
+    # Waits 1+2+4+8+16+32s, enough to outlast a per-minute rate limit.
+    attempts = 7
+    for attempt in range(attempts):
+        try:
+            raw = llm._call_sync(prompt, system_prompt=system_prompt)
+        except Exception as exc:
+            if attempt < attempts - 1 and _is_retryable(exc):
+                time.sleep(2**attempt)
+                continue
+            raise SystemExit(
+                f"LLM call failed, nothing scored: {type(exc).__name__}: {exc}"
+            ) from exc
+        if not raw.strip():
+            raise SystemExit("Empty LLM response, nothing scored — try a larger --max-tokens.")
+        return raw
+    raise AssertionError("unreachable")
+
+
+def _is_malformed(raw: str) -> bool:
+    lines = [ln.strip() for ln in raw.strip().splitlines() if ln.strip()]
+    known = {ft.value for ft in FailureType}
+    return (
+        len(lines) < 2
+        or lines[0].lower() not in known
+        or not any(_CONFIDENCE_NUMBER_RE.search(ln) for ln in lines[1:])
+    )
+
+
+def _collect(llm: LLMClassifier, paths: list[Path], repeats: int) -> list[dict[str, Any]]:
+    """One sample per entry per repeat. Entries RulesClassifier already answers
+    never reach the model, so no threshold can change them."""
+    rules = RulesClassifier()
+    samples: list[dict[str, Any]] = []
+    for path in paths:
+        for index, entry in enumerate(json.loads(path.read_text())):
+            rules_result = rules.classify(_trajectory_for(entry), "task")
+            sample: dict[str, Any] = {
+                "corpus": path.stem.removeprefix("error_corpus_"),
+                "index": index,
+                "label": entry["label"],
+                "error": entry["error"],
+                "rules": rules_result.value,
+            }
+            if rules_result is not FailureType.UNKNOWN:
+                samples.append(sample)
+                continue
+            for repeat in range(repeats):
+                plain = _call(llm, entry, _SYSTEM_PROMPT)
+                scored = _call(llm, entry, _CONFIDENCE_SYSTEM_PROMPT)
+                result = llm._parse_confidence_response(scored)
+                samples.append(
+                    {
+                        **sample,
+                        "repeat": repeat,
+                        "ungated": llm._parse_response(plain).value,
+                        "predicted": result.failure_type.value,
+                        "confidence": result.confidence,
+                        "raw": scored,
+                        "malformed": _is_malformed(scored),
+                    }
+                )
+    return samples
+
+
+def _gated(sample: dict[str, Any], threshold: float) -> str:
+    """HybridClassifier's answer for a recorded sample at ``threshold``."""
+    if "confidence" not in sample:
+        return str(sample["rules"])
+    replay = _Replay(
+        ClassificationResult(FailureType(sample["predicted"]), float(sample["confidence"]))
+    )
+    hybrid = HybridClassifier(llm=replay, confidence_threshold=threshold)
+    return hybrid.classify(_trajectory_for(sample), "task").value
+
+
+def _hits(samples: list[dict[str, Any]], answers: list[str], labels: set[str]) -> tuple[int, int]:
+    pairs = [(s, a) for s, a in zip(samples, answers, strict=True) if s["label"] in labels]
+    return sum(a == s["label"] for s, a in pairs), len(pairs)
+
+
+def _evaluate(samples: list[dict[str, Any]], threshold: float) -> dict[str, Any]:
+    """Scores the escalated samples only. ``score`` is the mean of the share of
+    true-unknowns kept UNKNOWN and the share of answerable failures recovered,
+    so the larger unknown group cannot dominate by itself."""
+    escalated = [s for s in samples if "confidence" in s]
+    answers = [_gated(s, threshold) for s in escalated]
+    answerable = {ft.value for ft in FailureType} - {"unknown"}
+    kept, n_unknown = _hits(escalated, answers, {"unknown"})
+    recovered, n_answerable = _hits(escalated, answers, answerable)
+    score = (kept / n_unknown + recovered / n_answerable) / 2 if n_unknown and n_answerable else 0.0
+    return {
+        "threshold": threshold,
+        "kept": kept,
+        "n_unknown": n_unknown,
+        "recovered": recovered,
+        "n_answerable": n_answerable,
+        "score": score,
+    }
+
+
+def _choose_threshold(samples: list[dict[str, Any]]) -> tuple[float | None, list[dict[str, Any]]]:
+    """Return (suggested threshold, one table row per distinct behaviour).
+
+    The gate is ``confidence >= threshold``, so every threshold in (previous
+    observed confidence, p] behaves like p. Take the widest run of best-scoring
+    intervals and suggest its midpoint, to leave margin on both sides. Returns
+    None when nothing beats 0.5, which refusing every answer already scores.
+    """
+    points = sorted({0.0, 1.0} | {float(s["confidence"]) for s in samples if "confidence" in s})
+    rows = [_evaluate(samples, p) for p in points]
+    best = max(row["score"] for row in rows)
+    if best <= 0.5:
+        return None, rows
+    runs: list[tuple[float, float]] = []
+    previous_best = False
+    for i, row in enumerate(rows):
+        is_best = row["score"] == best
+        if is_best:
+            low = runs.pop()[0] if previous_best else (points[i - 1] if i else 0.0)
+            runs.append((low, points[i]))
+        previous_best = is_best
+    low, high = max(runs, key=lambda run: (run[1] - run[0], run[1]))
+    middle = round((low + high) / 2, 3)
+    return (middle if low < middle <= high else high), rows
+
+
+def _print_sweep(samples: list[dict[str, Any]]) -> None:
+    escalated = [s for s in samples if "confidence" in s]
+    chosen, rows = _choose_threshold(samples)
+    ungated = [s["ungated"] for s in escalated]
+    kept, n_unknown = _hits(escalated, ungated, {"unknown"})
+    recovered, n_answerable = _hits(
+        escalated, ungated, {ft.value for ft in FailureType} - {"unknown"}
+    )
+    print(f"Training samples that reached the model: {len(escalated)}")
+    print(f"  true unknown: {n_unknown}   answerable: {n_answerable}")
+    print(f"Malformed confidence replies: {sum(s['malformed'] for s in escalated)}")
+    print()
+    print(f"{'threshold':>10} {'override rate':>16} {'recall':>12} {'score':>7}")
+    print(f"{'ungated':>10} {f'{n_unknown - kept}/{n_unknown}':>16} ", end="")
+    print(f"{f'{recovered}/{n_answerable}':>12} {'-':>7}")
+    for row in rows:
+        overridden = f"{row['n_unknown'] - row['kept']}/{row['n_unknown']}"
+        recall = f"{row['recovered']}/{row['n_answerable']}"
+        print(f"{row['threshold']:>10.3f} {overridden:>16} {recall:>12} {row['score']:>7.3f}")
+    print()
+    if chosen is None:
+        print("No useful threshold: none scores better than refusing every answer.")
+        return
+    row = _evaluate(samples, chosen)
+    print(f"Suggested threshold: {chosen}")
+    print(
+        f"  override rate {row['n_unknown'] - row['kept']}/{row['n_unknown']}, "
+        f"recall {row['recovered']}/{row['n_answerable']} on training data"
+    )
+
+
+def _print_holdout(samples: list[dict[str, Any]], threshold: float) -> None:
+    for corpus in sorted({s["corpus"] for s in samples}):
+        # Repeats are forced to 1 here, so each entry appears exactly once.
+        entries = [s for s in samples if s["corpus"] == corpus]
+        configs = {
+            "rules only": [s["rules"] for s in entries],
+            "hybrid, ungated": [s.get("ungated", s["rules"]) for s in entries],
+            f"hybrid >= {threshold}": [_gated(s, threshold) for s in entries],
+        }
+        print(f"Corpus {corpus.upper()} (held out, {len(entries)} entries)")
+        for name, answers in configs.items():
+            healing, n_healing = _hits(entries, answers, _SELF_HEALING)
+            routing, n_routing = _hits(entries, answers, _ROUTING_SENSITIVE)
+            kept, n_unknown = _hits(entries, answers, {"unknown"})
+            named = [(s, a) for s, a in zip(entries, answers, strict=True) if a != "unknown"]
+            right = sum(a == s["label"] for s, a in named)
+            print(
+                f"  {name:20} self-healing {healing}/{n_healing}  "
+                f"routing-sensitive {routing}/{n_routing}  "
+                f"unknown kept {kept}/{n_unknown}  precision {right}/{len(named)}"
+            )
+        print()
 
 
 def main() -> None:
@@ -179,7 +405,35 @@ def main() -> None:
         "across a few runs at different thresholds — no default is provided "
         "here because it needs calibrating against your own data, not guessed.",
     )
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--sweep",
+        action="store_true",
+        help="Score every threshold from one set of model calls on training data "
+        "(corpus A, B, C and the ambiguous corpus) and suggest one.",
+    )
+    mode.add_argument(
+        "--score-holdout",
+        action="store_true",
+        help="Score --confidence-threshold on held-out corpora D and E. Do this once.",
+    )
+    parser.add_argument(
+        "--repeats", type=int, default=1, help="Model calls per entry for --sweep (default 1)."
+    )
+    parser.add_argument(
+        "--out", type=Path, default=None, help="Write the raw model answers to this JSON file."
+    )
     args = parser.parse_args()
+    if args.sweep and args.confidence_threshold is not None:
+        parser.error("--sweep scores every threshold; drop --confidence-threshold")
+    if args.score_holdout and args.confidence_threshold is None:
+        parser.error("--score-holdout needs --confidence-threshold, chosen with --sweep first")
+    if args.repeats < 1:
+        parser.error("--repeats must be at least 1")
+    if args.repeats > 1 and not args.sweep:
+        parser.error("--repeats only applies to --sweep")
+    if args.out and not (args.sweep or args.score_holdout):
+        parser.error("--out only applies to --sweep or --score-holdout")
 
     if not CORPUS_PATH.exists():
         raise SystemExit(
@@ -202,6 +456,23 @@ def main() -> None:
     print("Running sanity check...", end=" ", flush=True)
     _sanity_check(llm)
     print("ok\n")
+
+    if args.sweep or args.score_holdout:
+        paths = _TRAINING_PATHS if args.sweep else _HOLDOUT_PATHS
+        samples = _collect(llm, paths, args.repeats)
+        if args.out:
+            run = {
+                "model": model,
+                "base_url": base_url,
+                "max_tokens": llm._max_tokens,
+                "samples": samples,
+            }
+            args.out.write_text(json.dumps(run, indent=1))
+        if args.sweep:
+            _print_sweep(samples)
+        else:
+            _print_holdout(samples, args.confidence_threshold)
+        return
 
     hybrid = HybridClassifier(
         llm=LLMClassifier(model=model, base_url=base_url, max_tokens=args.max_tokens),
