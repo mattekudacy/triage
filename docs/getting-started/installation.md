@@ -24,6 +24,9 @@ pip install "triage-agent[anthropic]"
 # LLM-based classifier (OpenAI-compatible: Ollama, Groq, HuggingFace, etc.)
 pip install openai  # just the openai package — no extra needed
 
+# Decision-model classifier (Jev / Laya): no extra needed; Laya's server is a separate install
+pip install "laya[serve]"
+
 # Durable checkpoint storage
 pip install "triage-agent[sqlite]"   # SQLiteCheckpointStore
 pip install "triage-agent[redis]"    # RedisCheckpointStore

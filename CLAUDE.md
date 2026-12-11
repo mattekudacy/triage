@@ -28,6 +28,7 @@ triage/                   — importable package
     rules.py              — RulesClassifier — 6 rules in priority order, sync, zero API calls
     llm.py                — LLMClassifier — semantic classifier; Anthropic or OpenAI-compatible backend
     hybrid.py             — HybridClassifier — rules first, LLMClassifier fallback on UNKNOWN
+    systemone.py          — SystemOneClassifier — Jev / local Laya decision model, stdlib HTTP (unmeasured)
   strategies/
     retry.py              — retry_with_tool_manifest(), backoff_and_retry()
     replan.py             — replan(), resume_from_subgoal()

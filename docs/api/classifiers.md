@@ -56,6 +56,17 @@ Rules fire in order; first match wins:
         - aclassify
         - reset_call_count
 
+## SystemOneClassifier
+
+::: triage.classifier.systemone.SystemOneClassifier
+    options:
+      members:
+        - __init__
+        - classify
+        - aclassify
+        - classify_with_confidence
+        - aclassify_with_confidence
+
 ---
 
 ## Custom classifier
