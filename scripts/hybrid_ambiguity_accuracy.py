@@ -192,7 +192,8 @@ def _call(llm: LLMClassifier, entry: dict[str, Any], system_prompt: str) -> str:
     turn any error into UNKNOWN, which here would be scored as a correct,
     cautious answer."""
     prompt = llm._build_prompt(_trajectory_for(entry), "task")
-    attempts = 3
+    # Waits 1+2+4+8+16+32s, enough to outlast a per-minute rate limit.
+    attempts = 7
     for attempt in range(attempts):
         try:
             raw = llm._call_sync(prompt, system_prompt=system_prompt)

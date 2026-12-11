@@ -191,3 +191,20 @@ def test_sanity_check_shows_a_wrong_reply(script, monkeypatch, capsys):
 
 def test_sanity_check_passes_on_expected_reply(script, monkeypatch):
     script._sanity_check(stub_llm(monkeypatch, reply="external_fault"))
+
+
+def test_call_waits_out_a_per_minute_rate_limit(script, monkeypatch):
+    class RateLimitError(Exception):
+        pass
+
+    waits: list[float] = []
+    monkeypatch.setattr(script.time, "sleep", waits.append)
+    llm = stub_llm(monkeypatch)
+
+    def limited(prompt, system_prompt=""):
+        if sum(waits) < 60:
+            raise RateLimitError("slow down")
+        return "timeout\n0.9"
+
+    monkeypatch.setattr(llm, "_call_sync", limited)
+    assert script._call(llm, {"error": "x"}, "system") == "timeout\n0.9"
