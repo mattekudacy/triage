@@ -99,7 +99,7 @@ Items are grouped by urgency. Within each group, order is rough priority.
   (already shipped) actually fires without every caller writing the extraction
   themselves. Independent of everything else in this list.
 
-### SystemOneClassifier (Jev / Laya) — proposed, not started
+### SystemOneClassifier (Jev / Laya) — built, not yet measured
 
 TypeSafe AI's Jev (released 2026-09-15, still waitlisted as of this writing) is a
 "System One" decision model: you send it program state plus typed questions and get
@@ -108,11 +108,17 @@ parse. Laya (Apache-2.0, ~421M params, runs locally via `laya-serve`) speaks the
 API shape and needs no waitlist or key — same relationship Ollama has to Anthropic in
 `LLMClassifier` today.
 
-- **`SystemOneClassifier`** — new classifier in `triage/classifier/systemone.py`, one
-  pick-one question over the 9 `FailureType` values instead of parsing free text.
-  Defaults to hosted Jev; `base_url=` points it at local `laya-serve` instead. Lazy
-  import, new optional extra. Blocked on Jev's waitlist for the *default* path — the
-  `base_url=` (Laya) path can be built and tested now.
+- ~~**`SystemOneClassifier`**~~ — built in `triage/classifier/systemone.py`: one pick-one
+  question over the 9 `FailureType` values, hosted Jev by default, `base_url=` for local
+  `laya-serve`. Uses the standard library, so no new extra. Checked against the HTTP layer of
+  Laya 0.6.0 with a stand-in for the model, and against TypeSafe's published API docs.
+  **Not done: running it against a real model.** No Laya or Jev answer has been scored, and
+  hosted Jev has never been called.
+- **Measure `SystemOneClassifier`** — with `laya-serve` running:
+  `TRIAGE_SYSTEMONE_BASE_URL=http://localhost:8000 PYTHONPATH=. python
+  scripts/hybrid_ambiguity_accuracy.py --systemone --sweep --repeats 3 --out systemone_sweep.json`.
+  Also check the printed usage block for truncation: the question has to fit Laya's option
+  budget, and the English checkpoint reads only 512 tokens.
 - ~~**Confidence-gated `HybridClassifier` fallback**~~ — the mechanism shipped already
   (see "Feature completeness" above), built against `LLMClassifier`'s own self-reported
   confidence (Option B) rather than waiting on `SystemOneClassifier`. `HybridClassifier(

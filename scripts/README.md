@@ -12,7 +12,7 @@ All are run from the repo root with `PYTHONPATH=.`.
 | `bench_synthetic.py` | Routing demo — triage vs. a no-recovery baseline across three failure modes |
 | `classifier_accuracy.py` | Ten-block precision/recall report for `RulesClassifier` — zero API calls |
 | `llm_classifier_accuracy.py` | Scores corpus D with `LLMClassifier`/`HybridClassifier` alongside `RulesClassifier` — **requires an LLM backend**, makes real calls |
-| `hybrid_ambiguity_accuracy.py` | Measures `HybridClassifier`'s override rate on genuinely-ambiguous inputs — **requires an LLM backend**, makes real calls |
+| `hybrid_ambiguity_accuracy.py` | Measures `HybridClassifier`'s override rate on genuinely-ambiguous inputs — **requires an LLM backend**, makes real calls. `--systemone --sweep` measures `SystemOneClassifier` instead and needs a `laya-serve` or Jev key |
 | `mast_mode_pilot_accuracy.py` | Pilot: can an LLM tell apart 3 of the 12 semantic-only MAST modes (2.5, 2.4, 1.4)? Separate experimental prompt, does not touch `LLMClassifier` — **requires an LLM backend**, makes real calls |
 
 All three "requires an LLM backend" scripts are **open by default, no key needed**: with

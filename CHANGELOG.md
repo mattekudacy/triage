@@ -16,6 +16,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **`SystemOneClassifier`** (`triage/classifier/systemone.py`), a semantic classifier over the
+  `POST /v1/systemone` protocol spoken by TypeSafe's hosted Jev and the open, local Laya
+  (`laya-serve`). It asks one pick-one question over the nine `FailureType` values, and defines
+  `aclassify()` and `classify_with_confidence()`, so `HybridClassifier(confidence_threshold=...)`
+  works with it unchanged. The confidence is the probability of the chosen option, not the
+  response's `confidence` field, which Jev and Laya define differently. Standard library only,
+  no new dependency. **Its accuracy and calibration have not been measured.**
+- **`scripts/hybrid_ambiguity_accuracy.py --systemone`** runs `--sweep` / `--score-holdout`
+  against `SystemOneClassifier`.
 - **`scripts/hybrid_ambiguity_accuracy.py --sweep` / `--score-holdout`.** `--sweep` scores
   every `confidence_threshold` from one set of model calls on training data and suggests one;
   `--score-holdout` scores a chosen value on corpora D and E. Measured with
