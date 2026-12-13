@@ -16,6 +16,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **`wrap_openai_agents()`** (`triage/adapters/openai_agents.py`, extra
+  `triage-agent[openai-agents]`), an adapter for the OpenAI Agents SDK. It uses only
+  `Runner.run()` and `RunHooks`, records one step per tool call, counts token usage, and
+  appends recovery hints to the task. Tested against SDK 0.19 to 0.27 with a scripted model;
+  not run against a live model.
+
 - **`SystemOneClassifier`** (`triage/classifier/systemone.py`), a semantic classifier over the
   `POST /v1/systemone` protocol spoken by TypeSafe's hosted Jev and the open, local Laya
   (`laya-serve`). It asks one pick-one question over the nine `FailureType` values, and defines

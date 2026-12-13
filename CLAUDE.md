@@ -45,6 +45,7 @@ triage/                   — importable package
   adapters/
     langgraph.py          — wrap_langgraph() — wraps a compiled LangGraph StateGraph
     langchain.py          — wrap_langchain() — wraps a LangChain AgentExecutor
+    openai_agents.py      — wrap_openai_agents() — wraps an OpenAI Agents SDK Agent (Runner.run + RunHooks only)
   observability/
     otel.py               — resolve_tracer(), run_span/classify_span/dispatch_span context managers (lazy OTel import)
     metrics.py            — resolve_meter() + five instruments (lazy OTel import)
@@ -236,6 +237,7 @@ the optional dep is missing.
 | `triage-agent[redis]` | `redis[asyncio]>=5.0` | `RedisCheckpointStore` |
 | `triage-agent[langgraph]` | `langgraph>=0.2` | `wrap_langgraph` |
 | `triage-agent[langchain]` | `langchain-core>=0.1`, `langchain>=0.1` | `wrap_langchain` |
+| `triage-agent[openai-agents]` | `openai-agents>=0.19,<1` | `wrap_openai_agents` |
 | `triage-agent[yaml]` | `pyyaml>=6.0` | `FailurePolicy.from_yaml()` with `.yaml`/`.yml` files |
 | `triage-agent[otel]` | `opentelemetry-sdk>=1.20`, `opentelemetry-api>=1.20` | Span emission (`triage/observability/otel.py`), metrics (`metrics.py`), and `trajectory_from_spans()` (`otel_ingest.py`) |
 
@@ -299,8 +301,10 @@ recovery path.
 **Removed features stay removed.** `HALLUCINATED_STATE`/`GOAL_DRIFT` (v0.7) had no
 LLMClassifier disambiguation logic and were indistinguishable from `CONSTRAINT_IGNORED`
 without a labeled corpus. The `crewai` adapter patched an internal `step_callback` that broke
-silently across versions; `openai_agents` tracked a pre-stable SDK. `docs/adapters/crewai.md`
-and `openai-agents.md` remain as redirect pages showing the plain-callable pattern instead.
+silently across versions. `docs/adapters/crewai.md` remains as a redirect page showing the
+plain-callable pattern instead. The old `openai_agents` adapter was removed for tracking a
+pre-stable SDK; its replacement deliberately uses only `Runner.run()` and `RunHooks` — don't
+widen that to SDK internals.
 
 **Informational flags are not enforced.** `Step.idempotent`, `Step.partial`, and `Step.index`
 are caller-supplied metadata for strategies and hooks to inspect — `agent.py` does not act on

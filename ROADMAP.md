@@ -42,9 +42,11 @@ Items are grouped by urgency. Within each group, order is rough priority.
 
 ### Feature completeness
 
-- **OpenAI Agents SDK adapter** — `wrap_openai_agents()`; deprioritised until the SDK
-  stabilises. Largest user pool currently unreachable; the adapter mapping is mostly
-  mechanical once the SDK settles.
+- ~~**OpenAI Agents SDK adapter**~~ — built as `wrap_openai_agents()`. The SDK is still 0.x,
+  so the adapter uses only `Runner.run()` and `RunHooks` and requires
+  `openai-agents>=0.19,<1`. Tested with a scripted model, not yet against a live one. Not
+  covered yet: `Runner.run_streamed()`, cost in USD for `max_cost_usd`, and resuming a
+  tool-approval interruption inside triage.
 - ~~**Run `scripts/mast_mode_pilot_accuracy.py` against a real model**~~ — done, scored
   once against `gpt-oss:120b`: 4/5 recall across the 3 piloted MAST modes (2.5: 2/2,
   2.4: 1/1, 1.4: 1/2). See `docs/concepts/multi-agent-failures.md`'s "Pilot measurement

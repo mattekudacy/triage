@@ -211,6 +211,7 @@ pip install triage-agent
 # With framework adapters
 pip install "triage-agent[langgraph]"
 pip install "triage-agent[langchain]"
+pip install "triage-agent[openai-agents]"
 
 # With LLM-based classifier — Ollama/Groq/OpenAI (no vendor lock-in, Ollama needs no key)
 pip install openai
@@ -296,6 +297,18 @@ result = await agent.run("your task")
 ```
 
 Injects a fresh `BaseCallbackHandler` per call via `config={"callbacks": [...]}`.
+
+### OpenAI Agents SDK
+
+```python
+from triage.adapters.openai_agents import wrap_openai_agents
+
+agent = wrap_openai_agents(sdk_agent, policy=policy)
+result = await agent.run("your task")
+```
+
+Records tool calls, model text and token usage through the SDK's `RunHooks`. See
+[the adapter docs](docs/adapters/openai-agents.md) for what a retry re-runs.
 
 All adapters accept the same optional kwargs as `triage.Agent`: `classifier`, `checkpoint_store`, `max_recovery_attempts`, `auto_checkpoint`.
 
@@ -842,6 +855,7 @@ triage/
     circuit_breaker.py circuit_breaker()
   adapters/
     langgraph.py       wrap_langgraph() (requires langgraph)
+    openai_agents.py   wrap_openai_agents() (requires openai-agents)
     langchain.py       wrap_langchain() (requires langchain)
   observability/
     otel.py            Span helpers (lazy OTel import)
