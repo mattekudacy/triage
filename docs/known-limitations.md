@@ -354,7 +354,11 @@ in *adoption*, not in the classifier, and one a corpus score can't detect.
    return for `wrong_tool_called`/`schema_mismatch` are exactly the ones excluded as ambiguous.
    An MCP-specific extraction helper (reading `McpError.error.code`) is a smaller, better-justified
    version of this step — worth doing on its own, since JSON-RPC is where the signal actually
-   worked. Not started.
+   worked. ✅ **The MCP half is done:** `mcp_error_metadata(exc)`. It changes no measured accuracy,
+   and its reach is narrower than corpus E suggests: in a check against the official Python SDK
+   (1.30.0 and 2.3.0), a failing *tool* call (unknown tool, bad arguments) came back as a result
+   with its error flag set, not as a JSON-RPC error, so there is no code to read for those. The
+   HTTP half is still not started.
 
 **Corpus E result: the structural signal generalizes for JSON-RPC, not for HTTP.** Of corpus
 E's 9 routing-sensitive entries, only the 2 carrying an MCP `json_rpc_code` (`-32601`,

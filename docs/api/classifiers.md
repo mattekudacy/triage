@@ -11,6 +11,10 @@ default; pass `classifier=` to swap it out.
 
 ::: triage.classifier.base.ClassificationResult
 
+## mcp_error_metadata
+
+::: triage.mcp_errors.mcp_error_metadata
+
 ## RulesClassifier
 
 ::: triage.classifier.rules.RulesClassifier

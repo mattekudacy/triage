@@ -72,6 +72,7 @@ triage/            — core library (no framework imports; see rules below)
   breaker.py       — CircuitBreaker, BreakerState
   breaker_store.py — BreakerStore protocol, RedisBreakerStore
   usage.py         — Usage, UsageMeter (token/cost accounting)
+  mcp_errors.py    — mcp_error_metadata() (no mcp import)
   pricing.py       — PRICE_TABLE, lookup_cost()
   streaming.py     — StreamRetryEvent
   scorer/          — StepRiskScorer protocol, RulesRiskScorer

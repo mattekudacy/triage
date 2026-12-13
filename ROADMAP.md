@@ -95,11 +95,11 @@ Items are grouped by urgency. Within each group, order is rough priority.
   **Measured 2026-12-11 (`openai/gpt-oss-120b`, Groq): negative result.** No threshold is
   recommended and the default stays `None`. See `docs/known-limitations.md`'s "A confidence
   threshold does not close the precision gap either".
-- **MCP JSON-RPC error-code extraction helper** — corpus E scoping step 3 (MCP half
-  only): a small opt-in helper that reads `McpError.error.code` and populates
-  `Step.metadata["json_rpc_code"]`, so `RulesClassifier`'s structured-code matching
-  (already shipped) actually fires without every caller writing the extraction
-  themselves. Independent of everything else in this list.
+- ~~**MCP JSON-RPC error-code extraction helper**~~ — built as `mcp_error_metadata(exc)`
+  in `triage/mcp_errors.py`: reads `McpError.error.code` (mcp 1.x) or `MCPError.error.code`
+  (mcp 2.x) into `Step.metadata["json_rpc_code"]`. Limit found while testing: on official
+  Python SDK servers, failed tool calls return an error result, not a JSON-RPC error, so
+  there is no code to read for them.
 
 ### SystemOneClassifier (Jev / Laya) — built, not yet measured
 

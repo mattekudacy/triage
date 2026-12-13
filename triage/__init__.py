@@ -21,6 +21,7 @@ from triage.bench import BenchReport, BenchResult, run_benchmark
 from triage.breaker import BreakerState, CircuitBreaker
 from triage.checkpoint import Checkpoint, CheckpointStore, InMemoryCheckpointStore
 from triage.feedback import Correction, coverage_report, record_correction
+from triage.mcp_errors import mcp_error_metadata
 from triage.policy import FailurePolicy, RecoveryAction
 from triage.scorer.base import RiskScore, StepRiskScorer
 from triage.scorer.rules import RulesRiskScorer
@@ -65,6 +66,7 @@ __all__ = [
     "get_state_updater",
     "get_usage_recorder",
     "record_correction",
+    "mcp_error_metadata",
     "run_benchmark",
     "RiskScore",
     "RulesRiskScorer",

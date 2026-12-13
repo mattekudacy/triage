@@ -112,6 +112,27 @@ Only codes with an **unambiguous** single-`FailureType` mapping are matched. `40
 
 `-32600` ("Invalid Request") is excluded too, despite the JSON-RPC spec describing it as an unambiguous "malformed request" code — corpus E (see `docs/known-limitations.md`'s "Corpus E scoping") found a real MCP server reusing it for a session/auth-lifecycle condition, not a malformed request. A code the spec defines cleanly and real servers use loosely is not safe to match on; only `-32700` (Parse error — can only mean the request body failed to parse as JSON) stayed in the `SCHEMA_MISMATCH` mapping.
 
+For MCP, `mcp_error_metadata(exc)` does the extraction:
+
+```python
+from triage import Step, mcp_error_metadata
+
+async def my_agent(task: str, *, record_step, **kwargs) -> Any:
+    try:
+        return await session.read_resource(uri)
+    except Exception as exc:
+        record_step(Step(
+            index=0, action="read_resource",
+            error=str(exc),
+            metadata=mcp_error_metadata(exc),
+        ))
+        raise
+```
+
+It returns `{"json_rpc_code": code}` for an `McpError` (mcp 1.x) or `MCPError` (mcp 2.x), including one wrapped by `raise ... from` or inside an exception group, and `{}` for anything else or when it finds two different codes. It does not import `mcp`. You still have to record the step: if the callable raises without calling `record_step()`, the step `Agent` synthesizes has no metadata.
+
+**Most MCP tool failures have no code to extract.** On a server built with the official Python SDK, a failed tool call — including an unknown tool name or bad arguments — returns an ordinary result with its error flag set (`isError` / `is_error`); nothing is raised. Check the flag and record the result text as `Step.error`; the message-text rules are then all that apply. In the same check, unknown resources, unknown prompts and client timeouts did raise, with codes `0`, `-32602`, `408` and `-32001` (they differ between 1.30.0 and 2.3.0). None of those is in the table above, so the code alone does not change their classification; a timeout is still caught by its message text. The mapping takes effect with servers that send `-32601`, `-32700` or `-32603`.
+
 This exists to test whether a structural signal — a stable field or protocol code, rather than free-text SDK wording — generalizes across SDKs better than pattern tuning does. See `docs/known-limitations.md`'s "Corpus E scoping" section for the full rationale and what would still need to happen (a corpus built with real codes, and a per-framework extraction helper) before this changes measured accuracy on unfamiliar stacks.
 
 ### Accuracy on the synthetic suite
