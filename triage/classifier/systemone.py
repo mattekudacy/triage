@@ -19,8 +19,9 @@ no account or key; TypeSafe's hosted Jev needs a key::
 
 No extra to install: requests go through the standard library.
 
-The reported confidence has **not** been validated against triage's corpora.
-Calibrate any threshold on your own labeled data before relying on it.
+On hosted Jev the probability did not separate right answers from guesses on triage's
+training corpora (docs/known-limitations.md), and no threshold is recommended. Local Laya
+is unmeasured. Calibrate any threshold on your own labeled data before relying on it.
 """
 
 from __future__ import annotations

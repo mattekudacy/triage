@@ -22,7 +22,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `aclassify()` and `classify_with_confidence()`, so `HybridClassifier(confidence_threshold=...)`
   works with it unchanged. The confidence is the probability of the chosen option, not the
   response's `confidence` field, which Jev and Laya define differently. Standard library only,
-  no new dependency. **Its accuracy and calibration have not been measured.**
+  no new dependency. **Measured on hosted Jev (training data only): negative result, no threshold recommended** — see `docs/known-limitations.md`. Local Laya is unmeasured.
 - **`scripts/hybrid_ambiguity_accuracy.py --systemone`** runs `--sweep` / `--score-holdout`
   against `SystemOneClassifier`.
 - **`scripts/hybrid_ambiguity_accuracy.py --sweep` / `--score-holdout`.** `--sweep` scores

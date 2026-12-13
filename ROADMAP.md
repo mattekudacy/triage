@@ -112,9 +112,12 @@ API shape and needs no waitlist or key — same relationship Ollama has to Anthr
   question over the 9 `FailureType` values, hosted Jev by default, `base_url=` for local
   `laya-serve`. Uses the standard library, so no new extra. Checked against the HTTP layer of
   Laya 0.6.0 with a stand-in for the model, and against TypeSafe's published API docs.
-  **Not done: running it against a real model.** No Laya or Jev answer has been scored, and
-  hosted Jev has never been called.
-- **Measure `SystemOneClassifier`** — with `laya-serve` running:
+- ~~**Measure `SystemOneClassifier` on hosted Jev**~~ — done 2026-12-13 by the owner,
+  training data only, **negative result**: ungated it overrides 54/57 true unknowns, and the
+  best-scoring threshold (0.975) still overrides 25/57 while losing 3 of 12 recoveries. No
+  threshold recommended; `confidence_threshold` stays `None`. D and E not scored. See
+  `docs/known-limitations.md`'s "Hosted Jev's probabilities do not close it either".
+- **Measure `SystemOneClassifier` on local Laya** — not done. With `laya-serve` running:
   `TRIAGE_SYSTEMONE_BASE_URL=http://localhost:8000 PYTHONPATH=. python
   scripts/hybrid_ambiguity_accuracy.py --systemone --sweep --repeats 3 --out systemone_sweep.json`.
   Also check the printed usage block for truncation: the question has to fit Laya's option
@@ -129,7 +132,7 @@ API shape and needs no waitlist or key — same relationship Ollama has to Anthr
   *source*, not a new consumer.
 - ~~**Calibrate the threshold against our own corpora**~~ — done for `LLMClassifier` with
   one model, negative result (see "Feature completeness" above). D and E are used up for
-  this question. A future `SystemOneClassifier` confidence is still uncalibrated.
+  this question. Hosted Jev's probability was then swept on training data with the same negative result; local Laya is still unmeasured.
 - **A CI-enforceable accuracy floor for the semantic classifier** — not possible today
   because LLM answers vary run to run. If Laya's answers are stable enough, this
   becomes possible for the first time, pinned to a specific Laya model version.

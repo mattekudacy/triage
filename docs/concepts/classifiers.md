@@ -428,11 +428,12 @@ agent = triage.Agent(my_agent, policy=policy, classifier=HybridClassifier(llm=cl
 No extra is needed. Any request or response error resolves to `unknown` and is logged as
 `systemone_failed`.
 
-!!! warning "Not measured"
-    This classifier has not been scored against any of triage's corpora, and its probabilities
-    have not been checked for calibration. Measure it on your own failures before relying on
-    it. `scripts/hybrid_ambiguity_accuracy.py --systemone --sweep` scores every
-    `confidence_threshold` on the training corpora.
+!!! warning "Measured on hosted Jev: negative result"
+    On the training corpora, hosted Jev overrode 54 of 57 true unknowns, and no
+    `confidence_threshold` fixed that without losing recoveries (best score 0.656, still 25 of 57
+    overridden). No threshold is recommended. Local Laya has not been measured. See
+    [Known limitations](../known-limitations.md). `scripts/hybrid_ambiguity_accuracy.py
+    --systemone --sweep` scores every threshold on your own setup.
 
 **What is sent.** The task and the most recent steps, newest first: error, exception type,
 action, agent id, tool name and model output, each truncated. `tool_input` and `tool_output`
@@ -464,7 +465,7 @@ carry over to another.
 | `RulesClassifier` | Free | 7 of 9 (structural only) | Default; production with mostly structural failures |
 | `LLMClassifier` | API call on every failure | All 9 | Agents with complex reasoning failures |
 | `HybridClassifier` | API call only for `UNKNOWN` | All 9 | Most production agents — best cost/coverage tradeoff |
-| `SystemOneClassifier` | Free with local Laya; per token with Jev | All 9 | Trying a decision model; accuracy not yet measured |
+| `SystemOneClassifier` | Free with local Laya; per token with Jev | All 9 | Trying a decision model; no threshold recommended |
 
 `RulesClassifier` cannot detect `PLAN_INCOMPLETE` or `CONTEXT_OVERFLOW` — these always return `UNKNOWN`. If your agents produce these failure types, use `LLMClassifier` or `HybridClassifier`. Run `python examples/benchmark.py --hybrid` to measure accuracy on the synthetic suite (including semantic cases) before deploying.
 
