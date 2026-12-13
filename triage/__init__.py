@@ -86,6 +86,7 @@ __all__ = [
     # v0.2+ extras (require optional dependencies)
     "LLMClassifier",
     "HybridClassifier",
+    "SystemOneClassifier",
     "SQLiteCheckpointStore",
     "RedisCheckpointStore",
     "RedisSuspensionStore",
@@ -103,6 +104,10 @@ def __getattr__(name: str) -> object:
         from triage.classifier.hybrid import HybridClassifier
 
         return HybridClassifier
+    if name == "SystemOneClassifier":
+        from triage.classifier.systemone import SystemOneClassifier
+
+        return SystemOneClassifier
     if name == "SQLiteCheckpointStore":
         from triage.checkpoint.sqlite import SQLiteCheckpointStore
 

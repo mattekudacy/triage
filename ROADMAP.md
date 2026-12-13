@@ -99,7 +99,7 @@ Items are grouped by urgency. Within each group, order is rough priority.
   (already shipped) actually fires without every caller writing the extraction
   themselves. Independent of everything else in this list.
 
-### SystemOneClassifier (Jev / Laya) — proposed, not started
+### SystemOneClassifier (Jev / Laya) — built, not yet measured
 
 TypeSafe AI's Jev (released 2026-09-15, still waitlisted as of this writing) is a
 "System One" decision model: you send it program state plus typed questions and get
@@ -108,11 +108,20 @@ parse. Laya (Apache-2.0, ~421M params, runs locally via `laya-serve`) speaks the
 API shape and needs no waitlist or key — same relationship Ollama has to Anthropic in
 `LLMClassifier` today.
 
-- **`SystemOneClassifier`** — new classifier in `triage/classifier/systemone.py`, one
-  pick-one question over the 9 `FailureType` values instead of parsing free text.
-  Defaults to hosted Jev; `base_url=` points it at local `laya-serve` instead. Lazy
-  import, new optional extra. Blocked on Jev's waitlist for the *default* path — the
-  `base_url=` (Laya) path can be built and tested now.
+- ~~**`SystemOneClassifier`**~~ — built in `triage/classifier/systemone.py`: one pick-one
+  question over the 9 `FailureType` values, hosted Jev by default, `base_url=` for local
+  `laya-serve`. Uses the standard library, so no new extra. Checked against the HTTP layer of
+  Laya 0.6.0 with a stand-in for the model, and against TypeSafe's published API docs.
+- ~~**Measure `SystemOneClassifier` on hosted Jev**~~ — done 2026-12-13 by the owner,
+  training data only, **negative result**: ungated it overrides 54/57 true unknowns, and the
+  best-scoring threshold (0.975) still overrides 25/57 while losing 3 of 12 recoveries. No
+  threshold recommended; `confidence_threshold` stays `None`. D and E not scored. See
+  `docs/known-limitations.md`'s "Hosted Jev's probabilities do not close it either".
+- **Measure `SystemOneClassifier` on local Laya** — not done. With `laya-serve` running:
+  `TRIAGE_SYSTEMONE_BASE_URL=http://localhost:8000 PYTHONPATH=. python
+  scripts/hybrid_ambiguity_accuracy.py --systemone --sweep --repeats 3 --out systemone_sweep.json`.
+  Also check the printed usage block for truncation: the question has to fit Laya's option
+  budget, and the English checkpoint reads only 512 tokens.
 - ~~**Confidence-gated `HybridClassifier` fallback**~~ — the mechanism shipped already
   (see "Feature completeness" above), built against `LLMClassifier`'s own self-reported
   confidence (Option B) rather than waiting on `SystemOneClassifier`. `HybridClassifier(
@@ -123,7 +132,7 @@ API shape and needs no waitlist or key — same relationship Ollama has to Anthr
   *source*, not a new consumer.
 - ~~**Calibrate the threshold against our own corpora**~~ — done for `LLMClassifier` with
   one model, negative result (see "Feature completeness" above). D and E are used up for
-  this question. A future `SystemOneClassifier` confidence is still uncalibrated.
+  this question. Hosted Jev's probability was then swept on training data with the same negative result; local Laya is still unmeasured.
 - **A CI-enforceable accuracy floor for the semantic classifier** — not possible today
   because LLM answers vary run to run. If Laya's answers are stable enough, this
   becomes possible for the first time, pinned to a specific Laya model version.

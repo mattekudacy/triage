@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from triage.classifier.llm import LLMClassifier
+from triage.classifier.systemone import SystemOneClassifier
 
 _ROOT = Path(__file__).resolve().parent.parent
 _SCRIPT = _ROOT / "scripts" / "hybrid_ambiguity_accuracy.py"
@@ -208,3 +209,61 @@ def test_call_waits_out_a_per_minute_rate_limit(script, monkeypatch):
 
     monkeypatch.setattr(llm, "_call_sync", limited)
     assert script._call(llm, {"error": "x"}, "system") == "timeout\n0.9"
+
+
+def systemone_body(choice="external_fault", probability=0.5):
+    return {
+        "model": "stub",
+        "answers": {"failure_type": {"choice": choice, "probabilities": {choice: probability}}},
+        "usage": {},
+    }
+
+
+@pytest.mark.parametrize(
+    "argv", [["--sweep"], ["--score-holdout", "--confidence-threshold", "0.5"]]
+)
+def test_systemone_runs_end_to_end_with_stub_server(script, monkeypatch, tmp_path, capsys, argv):
+    monkeypatch.setenv("TRIAGE_SYSTEMONE_BASE_URL", "http://localhost:8000")
+    monkeypatch.setattr(SystemOneClassifier, "_post", lambda self, payload: systemone_body())
+    out = tmp_path / "run.json"
+    monkeypatch.setattr(sys, "argv", ["script", "--systemone", *argv, "--out", str(out)])
+    script.main()
+    samples = json.loads(out.read_text())["samples"]
+    assert {s["confidence"] for s in samples if "confidence" in s} == {0.5}
+    printed = capsys.readouterr().out
+    assert "Server: http://localhost:8000/v1/systemone" in printed
+    assert ("Corpus E" in printed) == (argv[0] == "--score-holdout")
+
+
+@pytest.mark.parametrize(
+    "failure", [ConnectionError("unreachable"), None], ids=["error", "bad-body"]
+)
+def test_systemone_failure_aborts_instead_of_scoring_as_unknown(script, monkeypatch, failure):
+    monkeypatch.setattr(script.time, "sleep", lambda seconds: None)
+
+    def post(self, payload):
+        if failure:
+            raise failure
+        return {"detail": "nope"}
+
+    monkeypatch.setattr(SystemOneClassifier, "_post", post)
+    clf = SystemOneClassifier(base_url="http://localhost:8000")
+    with pytest.raises(SystemExit, match="nothing scored"):
+        script._collect(clf, [script.CORPUS_PATH], repeats=1)
+
+
+def test_systemone_off_taxonomy_choice_is_flagged(script, monkeypatch):
+    monkeypatch.setattr(
+        SystemOneClassifier, "_post", lambda self, payload: systemone_body("made_up")
+    )
+    clf = SystemOneClassifier(base_url="http://localhost:8000")
+    sample = script._answer(clf, {"error": "x"})
+    assert (sample["predicted"], sample["confidence"], sample["malformed"]) == ("unknown", 0, True)
+
+
+@pytest.mark.parametrize("argv", [["--systemone"], ["--systemone", "--sweep", "--max-tokens", "5"]])
+def test_systemone_invalid_arguments_rejected(script, monkeypatch, argv):
+    monkeypatch.setattr(sys, "argv", ["script", *argv])
+    with pytest.raises(SystemExit) as exc:
+        script.main()
+    assert exc.value.code == 2

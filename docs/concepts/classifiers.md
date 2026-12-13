@@ -406,6 +406,58 @@ ANTHROPIC_API_KEY=sk-ant-... python examples/benchmark.py --llm --hybrid
 
 ---
 
+## SystemOneClassifier
+
+A semantic classifier backed by a "System One" decision model. Instead of free text to parse,
+the model returns one of the nine failure types with a probability for it.
+
+```python
+from triage.classifier.hybrid import HybridClassifier
+from triage.classifier.systemone import SystemOneClassifier
+
+# Laya: open, local, no account or key
+#   pip install "laya[serve]" && laya-serve
+clf = SystemOneClassifier(base_url="http://localhost:8000")
+
+# TypeSafe's hosted Jev: reads TYPESAFE_API_KEY
+clf = SystemOneClassifier()
+
+agent = triage.Agent(my_agent, policy=policy, classifier=HybridClassifier(llm=clf))
+```
+
+No extra is needed. Any request or response error resolves to `unknown` and is logged as
+`systemone_failed`.
+
+!!! warning "Measured on hosted Jev: negative result"
+    On the training corpora, hosted Jev overrode 54 of 57 true unknowns, and no
+    `confidence_threshold` fixed that without losing recoveries (best score 0.656, still 25 of 57
+    overridden). No threshold is recommended. Local Laya has not been measured. See
+    [Known limitations](../known-limitations.md). `scripts/hybrid_ambiguity_accuracy.py
+    --systemone --sweep` scores every threshold on your own setup.
+
+**What is sent.** The task and the most recent steps, newest first: error, exception type,
+action, agent id, tool name and model output, each truncated. `tool_input` and `tool_output`
+are not sent. With hosted Jev this data leaves your machine.
+
+**Small context windows.** Laya's checkpoints read as little as 512 tokens and drop the end of
+longer input, so in practice only the newest few steps may be read.
+
+**Confidence.** `classify_with_confidence()` reports the probability of the chosen option
+(Laya's `answer_confidence` when present), not the response's `confidence` field, which the two
+servers define differently. A threshold chosen for `LLMClassifier` or for one model does not
+carry over to another.
+
+| Setting | Argument | Environment variable | Default |
+|---|---|---|---|
+| Server | `base_url` | `TRIAGE_SYSTEMONE_BASE_URL` | hosted Jev |
+| Model | `model` | `TRIAGE_SYSTEMONE_MODEL` | `jev-latest` hosted; omitted otherwise |
+| Key | `api_key` | `TYPESAFE_API_KEY` (hosted only) | none |
+
+`TYPESAFE_API_KEY` is never sent to a custom `base_url`. If your `laya-serve` sets
+`LAYA_API_KEY`, pass the same value as `api_key=`.
+
+---
+
 ## Choosing a classifier
 
 | Classifier | Cost | Types covered | Use when |
@@ -413,6 +465,7 @@ ANTHROPIC_API_KEY=sk-ant-... python examples/benchmark.py --llm --hybrid
 | `RulesClassifier` | Free | 7 of 9 (structural only) | Default; production with mostly structural failures |
 | `LLMClassifier` | API call on every failure | All 9 | Agents with complex reasoning failures |
 | `HybridClassifier` | API call only for `UNKNOWN` | All 9 | Most production agents — best cost/coverage tradeoff |
+| `SystemOneClassifier` | Free with local Laya; per token with Jev | All 9 | Trying a decision model; no threshold recommended |
 
 `RulesClassifier` cannot detect `PLAN_INCOMPLETE` or `CONTEXT_OVERFLOW` — these always return `UNKNOWN`. If your agents produce these failure types, use `LLMClassifier` or `HybridClassifier`. Run `python examples/benchmark.py --hybrid` to measure accuracy on the synthetic suite (including semantic cases) before deploying.
 

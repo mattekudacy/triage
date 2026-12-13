@@ -241,6 +241,37 @@ hybrid configurations use different prompts and separate calls, so a difference 
 entries may be sampling noise. D and E have now been used for this question, so do not try
 another threshold against them.
 
+### Hosted Jev's probabilities do not close it either
+
+Measured 2026-12-13 by the repo owner, `jev-1.14.0` (alias `jev-latest`) through
+`SystemOneClassifier`, `scripts/hybrid_ambiguity_accuracy.py --systemone --sweep --repeats 3`.
+Training data only, the same 23 entries and 3 calls each as the table above (69 samples, no
+malformed replies). The confidence gated on is the probability of the chosen option. The figures
+below are copied from the printed output; the raw `systemone_sweep.json` stayed on the owner's
+machine and is not committed. D and E were not scored.
+
+| Threshold | True unknowns overridden | Answerable failures recovered | Score |
+|---|---|---|---|
+| none | 54/57 | 12/12 | not scored |
+| 0.9 | 42/57 | 9/12 | 0.507 |
+| 0.95 | 36/57 | 9/12 | 0.559 |
+| 0.975 (script's suggestion) | 25/57 | 9/12 | 0.656 |
+| 0.99 | 16/57 | 6/12 | 0.610 |
+| 1.0 | 0/57 | 3/12 | 0.625 |
+
+Refusing every answer scores 0.5. **No threshold is recommended.** Jev is confidently wrong on
+true unknowns: ungated it overrides 54 of 57, against 55 of 57 for `gpt-oss-120b`, and at
+0.9, the value used above, it overrides 42 of 57 and loses 3 of the 12 recoveries, where
+`gpt-oss-120b` overrode 41 and lost none. The best score, 0.656, needs a threshold above 0.97
+and still overrides 25 of 57 true unknowns (44%). No threshold above 0.58 recovers all
+12 answerable samples, and the suggested 0.975 sits on a steep stretch (29/57 at 0.97, 16/57 at
+0.99), so it would not be stable on new data.
+
+Limits: 57 and 12 are 19 and 4 entries asked 3 times each, so the effective sample is 23
+entries; the 3 repeats are not independent. One model version, one question wording, and
+untuned option descriptions (`_CRITERIA` in `triage/classifier/systemone.py`), which could move
+this either way. Local Laya has not been measured.
+
 ### Corpus E scoping: what a "structural signal" concretely looks like
 
 The paragraph above says the next `rules.py` cycle needs a structural change, not more

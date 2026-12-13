@@ -76,10 +76,24 @@ trying another value after seeing the result turns D and E into training data.
     PYTHONPATH=. python scripts/hybrid_ambiguity_accuracy.py \\
         --score-holdout --confidence-threshold <chosen> --out holdout.json
 
+System One models (Jev / Laya)
+------------------------------
+--systemone swaps LLMClassifier for SystemOneClassifier in --sweep and
+--score-holdout. With a local Laya server (no account or key):
+
+    pip install "laya[serve]" && laya-serve     # in another terminal
+    TRIAGE_SYSTEMONE_BASE_URL=http://localhost:8000 \\
+    PYTHONPATH=. python scripts/hybrid_ambiguity_accuracy.py \\
+        --systemone --sweep --out systemone_sweep.json
+
+For hosted Jev, set TYPESAFE_API_KEY instead of the base URL. Its probabilities
+are not LLMClassifier's self-reported confidence, so a threshold does not carry
+over from one to the other.
+
 Run:
     PYTHONPATH=. .venv/bin/python scripts/hybrid_ambiguity_accuracy.py \\
         [--model MODEL] [--max-tokens N] [--confidence-threshold FLOAT] \\
-        [--sweep [--repeats N] | --score-holdout] [--out FILE]
+        [--sweep [--repeats N] | --score-holdout] [--out FILE] [--systemone]
 """
 
 from __future__ import annotations
@@ -89,8 +103,9 @@ import json
 import os
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 from triage.classifier.base import ClassificationResult
 from triage.classifier.hybrid import HybridClassifier
@@ -102,6 +117,8 @@ from triage.classifier.llm import (
     _is_retryable,
 )
 from triage.classifier.rules import RulesClassifier
+from triage.classifier.systemone import SystemOneClassifier, _parse_answer
+from triage.classifier.systemone import _is_retryable as _is_retryable_http
 from triage.taxonomy import FailureType, Step
 from triage.trajectory import Trajectory
 
@@ -187,27 +204,70 @@ class _Replay:
         return self._result
 
 
-def _call(llm: LLMClassifier, entry: dict[str, Any], system_prompt: str) -> str:
-    """One model call that aborts on failure. The public classify() methods
-    turn any error into UNKNOWN, which here would be scored as a correct,
-    cautious answer."""
-    prompt = llm._build_prompt(_trajectory_for(entry), "task")
+_T = TypeVar("_T")
+
+
+def _with_retries(request: Callable[[], _T], is_retryable: Callable[[Exception], bool]) -> _T:
+    """Run one model request, aborting the script if it cannot be completed. The
+    public classify() methods turn any error into UNKNOWN, which here would be
+    scored as a correct, cautious answer."""
     # Waits 1+2+4+8+16+32s, enough to outlast a per-minute rate limit.
     attempts = 7
     for attempt in range(attempts):
         try:
-            raw = llm._call_sync(prompt, system_prompt=system_prompt)
+            return request()
         except Exception as exc:
-            if attempt < attempts - 1 and _is_retryable(exc):
+            if attempt < attempts - 1 and is_retryable(exc):
                 time.sleep(2**attempt)
                 continue
             raise SystemExit(
-                f"LLM call failed, nothing scored: {type(exc).__name__}: {exc}"
+                f"Model call failed, nothing scored: {type(exc).__name__}: {exc}"
             ) from exc
-        if not raw.strip():
-            raise SystemExit("Empty LLM response, nothing scored — try a larger --max-tokens.")
-        return raw
     raise AssertionError("unreachable")
+
+
+def _call(llm: LLMClassifier, entry: dict[str, Any], system_prompt: str) -> str:
+    prompt = llm._build_prompt(_trajectory_for(entry), "task")
+    raw = _with_retries(lambda: llm._call_sync(prompt, system_prompt=system_prompt), _is_retryable)
+    if not raw.strip():
+        raise SystemExit("Empty LLM response, nothing scored — try a larger --max-tokens.")
+    return raw
+
+
+def _call_systemone(
+    clf: SystemOneClassifier, entry: dict[str, Any]
+) -> tuple[ClassificationResult, dict[str, Any]]:
+    payload = clf._build_payload(_trajectory_for(entry), "task")
+    body = _with_retries(lambda: clf._post(payload), _is_retryable_http)
+    try:
+        return _parse_answer(body), body
+    except (KeyError, TypeError) as exc:
+        raise SystemExit(f"Unexpected response, nothing scored: {str(body)[:200]!r}") from exc
+
+
+def _answer(llm: LLMClassifier | SystemOneClassifier, entry: dict[str, Any]) -> dict[str, Any]:
+    """The model's ungated and confidence-scored answers for one entry."""
+    if isinstance(llm, SystemOneClassifier):
+        # One request carries both: the choice, and the probability it is gated on.
+        result, body = _call_systemone(llm, entry)
+        choice = body["answers"]["failure_type"]["choice"]
+        return {
+            "ungated": result.failure_type.value,
+            "predicted": result.failure_type.value,
+            "confidence": result.confidence,
+            "raw": json.dumps(body),
+            "malformed": choice != result.failure_type.value,
+        }
+    plain = _call(llm, entry, _SYSTEM_PROMPT)
+    scored = _call(llm, entry, _CONFIDENCE_SYSTEM_PROMPT)
+    result = llm._parse_confidence_response(scored)
+    return {
+        "ungated": llm._parse_response(plain).value,
+        "predicted": result.failure_type.value,
+        "confidence": result.confidence,
+        "raw": scored,
+        "malformed": _is_malformed(scored),
+    }
 
 
 def _is_malformed(raw: str) -> bool:
@@ -220,7 +280,9 @@ def _is_malformed(raw: str) -> bool:
     )
 
 
-def _collect(llm: LLMClassifier, paths: list[Path], repeats: int) -> list[dict[str, Any]]:
+def _collect(
+    llm: LLMClassifier | SystemOneClassifier, paths: list[Path], repeats: int
+) -> list[dict[str, Any]]:
     """One sample per entry per repeat. Entries RulesClassifier already answers
     never reach the model, so no threshold can change them."""
     rules = RulesClassifier()
@@ -239,20 +301,7 @@ def _collect(llm: LLMClassifier, paths: list[Path], repeats: int) -> list[dict[s
                 samples.append(sample)
                 continue
             for repeat in range(repeats):
-                plain = _call(llm, entry, _SYSTEM_PROMPT)
-                scored = _call(llm, entry, _CONFIDENCE_SYSTEM_PROMPT)
-                result = llm._parse_confidence_response(scored)
-                samples.append(
-                    {
-                        **sample,
-                        "repeat": repeat,
-                        "ungated": llm._parse_response(plain).value,
-                        "predicted": result.failure_type.value,
-                        "confidence": result.confidence,
-                        "raw": scored,
-                        "malformed": _is_malformed(scored),
-                    }
-                )
+                samples.append({**sample, "repeat": repeat, **_answer(llm, entry)})
     return samples
 
 
@@ -373,6 +422,38 @@ def _print_holdout(samples: list[dict[str, Any]], threshold: float) -> None:
         print()
 
 
+def _score(
+    llm: LLMClassifier | SystemOneClassifier, args: argparse.Namespace, run: dict[str, Any]
+) -> None:
+    """The --sweep / --score-holdout run itself."""
+    paths = _TRAINING_PATHS if args.sweep else _HOLDOUT_PATHS
+    samples = _collect(llm, paths, args.repeats)
+    if args.out:
+        args.out.write_text(json.dumps({**run, "samples": samples}, indent=1))
+    if args.sweep:
+        _print_sweep(samples)
+    else:
+        _print_holdout(samples, args.confidence_threshold)
+
+
+def _run_systemone(args: argparse.Namespace) -> None:
+    try:
+        clf = SystemOneClassifier(model=args.model)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from None
+    # Correctness is not required here, only a readable answer. The usage block
+    # is printed because laya-serve reports truncated input there.
+    result, body = _call_systemone(clf, {"error": "HTTP 429 Too Many Requests"})
+    print(f"Server: {clf._url}")
+    print(f"Model: {body.get('model')}")
+    print(
+        f"429 probe (expected external_fault): {result.failure_type.value} "
+        f"at {result.confidence:.3f}"
+    )
+    print(f"Usage reported by the server: {json.dumps(body.get('usage'))}\n")
+    _score(clf, args, {"model": body.get("model"), "base_url": clf._url})
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -423,7 +504,17 @@ def main() -> None:
     parser.add_argument(
         "--out", type=Path, default=None, help="Write the raw model answers to this JSON file."
     )
+    parser.add_argument(
+        "--systemone",
+        action="store_true",
+        help="Score SystemOneClassifier (Jev or a local laya-serve) instead of an LLM. "
+        "Needs --sweep or --score-holdout.",
+    )
     args = parser.parse_args()
+    if args.systemone and not (args.sweep or args.score_holdout):
+        parser.error("--systemone needs --sweep or --score-holdout")
+    if args.systemone and args.max_tokens is not None:
+        parser.error("--max-tokens does not apply to --systemone")
     if args.sweep and args.confidence_threshold is not None:
         parser.error("--sweep scores every threshold; drop --confidence-threshold")
     if args.score_holdout and args.confidence_threshold is None:
@@ -439,6 +530,9 @@ def main() -> None:
         raise SystemExit(
             f"Corpus not found: {CORPUS_PATH} — run scripts/gen_error_corpus_ambiguous.py"
         )
+    if args.systemone:
+        _run_systemone(args)
+        return
     entries = json.loads(CORPUS_PATH.read_text())
 
     base_url, model = _resolve_backend(args.model)
@@ -458,20 +552,8 @@ def main() -> None:
     print("ok\n")
 
     if args.sweep or args.score_holdout:
-        paths = _TRAINING_PATHS if args.sweep else _HOLDOUT_PATHS
-        samples = _collect(llm, paths, args.repeats)
-        if args.out:
-            run = {
-                "model": model,
-                "base_url": base_url,
-                "max_tokens": llm._max_tokens,
-                "samples": samples,
-            }
-            args.out.write_text(json.dumps(run, indent=1))
-        if args.sweep:
-            _print_sweep(samples)
-        else:
-            _print_holdout(samples, args.confidence_threshold)
+        run = {"model": model, "base_url": base_url, "max_tokens": llm._max_tokens}
+        _score(llm, args, run)
         return
 
     hybrid = HybridClassifier(
