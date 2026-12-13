@@ -34,6 +34,9 @@ otel = ["opentelemetry-sdk>=1.20", "opentelemetry-api>=1.20"]
 anthropic = ["anthropic>=0.25"]
 langgraph = ["langgraph>=0.2"]
 langchain = ["langchain-core>=0.1", "langchain>=0.1,<0.4"]
+# 0.19 is the oldest release that works on a plain install; older ones clash with newer
+# `openai` clients. Still pre-1.0, hence the upper bound.
+openai-agents = ["openai-agents>=0.19,<1"]
 yaml = ["pyyaml>=6.0"]
 sqlite = ["aiosqlite>=0.19"]
 redis = ["redis>=5.0"]
@@ -48,6 +51,7 @@ dev = [
     "ruff>=0.3",
     "pre-commit>=3.7",
     "openai>=1.0",
+    "openai-agents>=0.19,<1",
     "anthropic>=0.25",
     "aiosqlite>=0.19",
     "redis>=5.0",
@@ -127,6 +131,8 @@ module = [
     "anthropic.*",
     "openai",
     "openai.*",
+    "agents",
+    "agents.*",
     "aiosqlite",
     "redis",
     "redis.*",
@@ -152,7 +158,7 @@ module = ["opentelemetry", "opentelemetry.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-module = ["triage.policy", "triage.classifier.llm", "triage.adapters.langchain"]
+module = ["triage.policy", "triage.classifier.llm", "triage.adapters.langchain", "triage.adapters.openai_agents"]
 warn_unused_ignores = false
 
 [[tool.mypy.overrides]]

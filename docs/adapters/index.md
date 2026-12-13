@@ -1,6 +1,6 @@
 # Framework Adapters
 
-triage ships adapters for two popular agent frameworks. Each adapter wraps the framework's native agent object and returns a `triage.Agent` that adds failure classification and recovery on top.
+triage ships adapters for three agent frameworks. Each adapter wraps the framework's native agent object and returns a `triage.Agent` that adds failure classification and recovery on top.
 
 ## How adapters work
 
@@ -20,6 +20,7 @@ The adapter intercepts the framework's native step events (tool calls, LLM outpu
 |---|---|---|
 | [LangGraph](langgraph.md) | `pip install "triage-agent[langgraph]"` | `wrap_langgraph(graph, policy)` |
 | [LangChain](langchain.md) | `pip install "triage-agent[langchain]"` | `wrap_langchain(executor, policy)` |
+| [OpenAI Agents SDK](openai-agents.md) | `pip install "triage-agent[openai-agents]"` | `wrap_openai_agents(sdk_agent, policy)` |
 
 ## Common pattern
 
