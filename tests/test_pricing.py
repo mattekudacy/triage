@@ -68,6 +68,19 @@ def test_dated_opus_resolves():
     assert lookup_cost("claude-opus-4-7", 1_000_000, 0) == pytest.approx(5.0)
 
 
+# ── lookup_cost — TypeSafe Jev ───────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("model", ["jev-1.13.0", "jev-1.14.0", "jev-latest", "jev-preview"])
+def test_jev_input_billed_output_free(model):
+    assert lookup_cost(model, 1_000_000, 0) == pytest.approx(0.042)
+    assert lookup_cost(model, 0, 1_000_000) == 0.0
+
+
+def test_jev_next_major_version_is_not_assumed_to_cost_the_same():
+    assert lookup_cost("jev-2.0.0", 1_000_000, 0) == 0.0
+
+
 # ── lookup_cost — unknown model ───────────────────────────────────────────────
 
 

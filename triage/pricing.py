@@ -4,15 +4,17 @@ triage.pricing
 Per-model price table for automatic cost_usd computation in LLMClassifier.
 
 Rates are stored as USD per token (not per 1 000 000 tokens).
-The table covers Anthropic-hosted models; OpenAI-compatible backends
-default to 0.0 since triage has no authoritative price data for them.
+The table covers Anthropic-hosted models and TypeSafe's hosted Jev; other
+backends default to 0.0 since triage has no authoritative price data for them.
 
 Override or extend the table at runtime::
 
     from triage.pricing import PRICE_TABLE
     PRICE_TABLE["my-custom-model"] = (0.000001, 0.000005)  # input, output per token
 
-Rates source: Anthropic pricing, 2026-06-24.
+Rates sources: Anthropic pricing, 2026-06-24. TypeSafe pricing
+(https://typesafe.ai/pricing and https://docs.typesafe.ai/models), checked 2026-12-14:
+$0.042 per 1 000 000 input tokens, output tokens free.
 """
 
 from __future__ import annotations
@@ -33,6 +35,9 @@ PRICE_TABLE: dict[str, tuple[float, float]] = {
     "claude-sonnet-4": (3.0 / 1_000_000, 15.0 / 1_000_000),
     "claude-haiku-4-5": (1.0 / 1_000_000, 5.0 / 1_000_000),
     "claude-haiku-4": (1.0 / 1_000_000, 5.0 / 1_000_000),
+    "jev-1.": (0.042 / 1_000_000, 0.0),
+    "jev-latest": (0.042 / 1_000_000, 0.0),
+    "jev-preview": (0.042 / 1_000_000, 0.0),
 }
 
 

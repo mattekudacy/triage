@@ -293,6 +293,52 @@ async def test_agent_classifies_and_records_usage(server):
     assert len(server.requests) == 1
 
 
+@pytest.mark.parametrize(
+    "requested, answered, cap, escalates",
+    [
+        (None, "jev-1.14.0", 0.04, True),
+        (None, "jev-1.14.0", 0.05, False),
+        # laya-serve accepts Jev ids but answers as itself: a free local run.
+        ("jev-latest", "laya-rl-agent", 0.04, False),
+        # A response that names no model is priced by the requested one.
+        ("jev-latest", None, 0.04, True),
+    ],
+)
+async def test_max_cost_usd_counts_jev_classification(server, requested, answered, cap, escalates):
+    calls = 0
+
+    async def failing_once(task: str, **kwargs: Any) -> str:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise RuntimeError("nothing the rules recognize")
+        return "ok"
+
+    async def retry(ctx: triage.FailureContext) -> triage.RecoveryAction:
+        return triage.RecoveryAction.RETRY()
+
+    body = answer("plan_incomplete")
+    body["usage"] = {"input_tokens": 1_000_000, "output_tokens": 4}  # $0.042 on Jev
+    if answered is None:
+        del body["model"]
+    else:
+        body["model"] = answered
+    server.reply(body)
+    agent = triage.Agent(
+        failing_once,
+        policy=triage.FailurePolicy(PLAN_INCOMPLETE=retry),
+        classifier=client(server, model=requested),
+        max_cost_usd=cap,
+    )
+    if escalates:
+        with pytest.raises(triage.TriageEscalationError, match="max_cost_usd"):
+            await agent.run("task")
+        assert calls == 1
+    else:
+        assert await agent.run("task") == "ok"
+        assert calls == 2
+
+
 def test_exported_lazily_from_both_packages():
     assert triage.SystemOneClassifier is SystemOneClassifier
     assert triage.classifier.SystemOneClassifier is SystemOneClassifier

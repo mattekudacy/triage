@@ -250,7 +250,9 @@ class SystemOneClassifier:
                 return
             in_t = int(usage.get("input_tokens") or 0)
             out_t = int(usage.get("output_tokens") or 0)
-            model = self._model or str(body.get("model") or "")
+            # Price the model that answered, not the one requested: laya-serve
+            # accepts Jev ids but answers as itself, and must not be billed as Jev.
+            model = str(body.get("model") or self._model or "")
             cost = lookup_cost(model, in_t, out_t)
             record_fn(Usage(input_tokens=in_t, output_tokens=out_t, cost_usd=cost))
         except Exception:

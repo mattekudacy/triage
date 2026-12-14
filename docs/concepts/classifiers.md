@@ -477,6 +477,11 @@ carry over to another.
 `TYPESAFE_API_KEY` is never sent to a custom `base_url`. If your `laya-serve` sets
 `LAYA_API_KEY`, pass the same value as `api_key=`.
 
+**Cost.** Hosted Jev calls count toward `max_cost_usd` at $0.042 per million input tokens
+(output is free; TypeSafe's published rate, checked 2026-12-14). The model named in the
+response is the one priced, so local Laya costs nothing even if you request a Jev model id.
+For a gateway or a negotiated rate, add your model ID to `triage.pricing.PRICE_TABLE`.
+
 ---
 
 ## Choosing a classifier
