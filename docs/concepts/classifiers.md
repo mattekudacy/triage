@@ -409,6 +409,32 @@ PYTHONPATH=. python scripts/hybrid_ambiguity_accuracy.py --score-holdout \
 
 No value is recommended. Measured with `openai/gpt-oss-120b` on Groq, a threshold of 0.9 cost more correct recoveries on held-out data than the wrong answers it removed — see [Known limitations](../known-limitations.md).
 
+#### Recalibrating from your own corrections
+
+The repository's corpora are not your traffic. `calibrate_threshold()` scores thresholds against the failures you saved with `agent.report_misclassification()` or `record_correction()`:
+
+```python
+from triage import calibrate_threshold
+
+llm = LLMClassifier(base_url="http://localhost:11434/v1", model="llama3.2")
+report = await calibrate_threshold(llm, "corrections.jsonl")
+
+if report.threshold is None:
+    print(report.reason)
+else:
+    for row in report.rows:
+        print(row.threshold, f"{row.kept}/{row.n_unknown}", f"{row.recovered}/{row.n_answerable}")
+    print("suggested:", report.threshold)
+```
+
+It calls your classifier once per saved failure that `RulesClassifier` leaves `UNKNOWN`, and suggests a value. It never applies it: pass it to `HybridClassifier(confidence_threshold=...)` yourself. Read before trusting the result:
+
+- **Record correct answers too.** A file that holds only mistakes understates how often the model is right and pushes the threshold up.
+- **Label out-of-taxonomy failures `FailureType.UNKNOWN`.** At least 10 scored failures labeled `unknown` and 10 labeled otherwise are needed (`min_per_group=`). That floor guards against noise; it does not make the result significant.
+- **The numbers are in-sample.** They are measured on the data the threshold was chosen from.
+- **Older entries are skipped.** Entries written by earlier versions lack the inputs needed to classify them again (`report.n_legacy`).
+- **A path does not include the rotated file.** Pass `load_corrections(path + ".1") + load_corrections(path)` to use both.
+
 ### Accuracy on the synthetic suite
 
 `HybridClassifier` is tested against the same `CASES + SEMANTIC_CASES` (31 cases) as `LLMClassifier`:

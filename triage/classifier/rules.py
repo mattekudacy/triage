@@ -511,9 +511,7 @@ class RulesClassifier:
         """
         import logging as _logging
 
-        from triage.feedback import load_corrections
-        from triage.taxonomy import Step
-        from triage.trajectory import Trajectory
+        from triage.feedback import _trajectory_from_correction, load_corrections
 
         log = _logging.getLogger("triage")
         corrections = load_corrections(corrections_path)
@@ -521,19 +519,7 @@ class RulesClassifier:
         coverage: dict[str, dict[str, int]] = {}
 
         for c in corrections:
-            # Reconstruct a minimal trajectory from the summary
-            steps = [
-                Step(
-                    index=s.get("index", 0),
-                    action=s.get("action", ""),
-                    tool_called=s.get("tool_called"),
-                    error=s.get("error"),
-                )
-                for s in c.steps_summary
-            ]
-            traj = Trajectory()
-            for step in steps:
-                traj.append(step)
+            traj = _trajectory_from_correction(c)
 
             predicted = self.classify(traj, c.task).value
             expected = c.expected_type

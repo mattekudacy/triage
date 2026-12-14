@@ -19,6 +19,7 @@ from triage.agent import (
 )
 from triage.bench import BenchReport, BenchResult, run_benchmark
 from triage.breaker import BreakerState, CircuitBreaker
+from triage.calibration import ThresholdCalibration, ThresholdScore, calibrate_threshold
 from triage.checkpoint import Checkpoint, CheckpointStore, InMemoryCheckpointStore
 from triage.feedback import Correction, coverage_report, record_correction
 from triage.mcp_errors import mcp_error_metadata
@@ -66,6 +67,9 @@ __all__ = [
     "get_state_updater",
     "get_usage_recorder",
     "record_correction",
+    "calibrate_threshold",
+    "ThresholdCalibration",
+    "ThresholdScore",
     "mcp_error_metadata",
     "run_benchmark",
     "RiskScore",

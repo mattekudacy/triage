@@ -9,12 +9,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **`RulesClassifier.fit()` no longer replays unrelated tool calls as a loop.** Corrections did
+  not save `tool_input`, so any three calls to one tool looked identical. Affects entries written
+  from now on.
+
 - **`classify_with_confidence()` no longer reads `10%` or `7/10` as full confidence.** The
   parser took the first number and clamped it to 1.0, so a low-confidence reply written as a
   percentage or fraction passed any `confidence_threshold`. `%`, `/N` and `out of N` are now
   scaled.
 
 ### Added
+
+- **`calibrate_threshold()`** (`triage/calibration.py`) re-asks your semantic classifier about the
+  failures saved by `record_correction()` and suggests a `HybridClassifier`
+  `confidence_threshold`, or says why the data does not support one. Nothing is applied
+  automatically.
+
+- **`record_correction()` now saves what the classifiers read** for each step: exception type,
+  agent id, `http_status` / `json_rpc_code`, the start (201 characters) of `llm_output`, and a
+  SHA-256 hash of `tool_input`. The `llm_output` excerpt is new text on disk.
 
 - **Hosted Jev calls now count toward `max_cost_usd`.** `triage.pricing` prices `jev-1.x`,
   `jev-latest` and `jev-preview` at $0.042 per million input tokens, output free (TypeSafe's

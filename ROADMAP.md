@@ -144,9 +144,12 @@ API shape and needs no waitlist or key — same relationship Ollama has to Anthr
 - ~~**Jev's rate in `triage/pricing.py`**~~ — added: $0.042 per million input tokens,
   output free (TypeSafe's published rate, checked 2026-12-14), so `max_cost_usd` counts
   hosted Jev calls. Not checked against a live Jev response or invoice.
+- ~~**Feed `record_correction()` results into threshold recalibration**~~ — built as
+  `calibrate_threshold()` in `triage/calibration.py`. Tested with stub models only: not yet run
+  against a real model or real corrections. Not covered: applying the value automatically,
+  repeated model calls to average out run-to-run noise, and reading the rotated `.1` file.
 - **Smaller/optional:** expose confidence via an optional duck-typed method rather than changing
-  `classify()`'s stable return type; feed `record_correction()` misclassifications back
-  into threshold recalibration.
+  `classify()`'s stable return type.
 - **Explicitly not planned:** Jev as a `StepRiskScorer` backend (contract is
   sync/no-API-calls/<1ms; no System One model meets that); Jev choosing the
   `RecoveryAction` (policy must stay deterministic); Jev as the `Agent()` *default*

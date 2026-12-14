@@ -53,6 +53,7 @@ triage/                   — importable package
     otel_ingest.py         — trajectory_from_spans() — build a Trajectory from spans a framework already emits (inverse of otel.py)
   bench.py                — run_benchmark(), BenchReport, BenchResult — eval harness with baseline comparison
   feedback.py             — Correction, record_correction(), coverage_report() — misclassification feedback loop
+  calibration.py          — calibrate_threshold() — confidence_threshold suggestion from corrections
   testing.py              — make_step(), RecordingAgent, assert_classifies_as()
   scorer/
     base.py               — RiskScore dataclass, StepRiskScorer protocol (sync, no API calls)
