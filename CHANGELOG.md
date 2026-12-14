@@ -16,6 +16,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Hosted Jev calls now count toward `max_cost_usd`.** `triage.pricing` prices `jev-1.x`,
+  `jev-latest` and `jev-preview` at $0.042 per million input tokens, output free (TypeSafe's
+  published rate, checked 2026-12-14). `SystemOneClassifier` now prices the model named in the
+  response rather than the requested one, so local Laya is not billed when asked for a Jev id.
+
 - **`mcp_error_metadata(exc)`** (`triage/mcp_errors.py`) returns
   `{"json_rpc_code": code}` from an MCP `McpError` / `MCPError`, ready to pass to
   `Step(metadata=...)` so `RulesClassifier`'s structured-code matching can use it. Opt-in,

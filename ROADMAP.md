@@ -141,8 +141,10 @@ API shape and needs no waitlist or key — same relationship Ollama has to Anthr
 - **Feed into the MAST phase 3 pilot measurement** — a confidence score lets the pilot
   scorer report "ambiguous between 2.4/2.5" instead of forcing one label, matching what
   the corpus sourcing already found by hand.
-- **Smaller/optional:** Jev's rate in `triage/pricing.py` (so `max_cost_usd` caps work
-  with it); expose confidence via an optional duck-typed method rather than changing
+- ~~**Jev's rate in `triage/pricing.py`**~~ — added: $0.042 per million input tokens,
+  output free (TypeSafe's published rate, checked 2026-12-14), so `max_cost_usd` counts
+  hosted Jev calls. Not checked against a live Jev response or invoice.
+- **Smaller/optional:** expose confidence via an optional duck-typed method rather than changing
   `classify()`'s stable return type; feed `record_correction()` misclassifications back
   into threshold recalibration.
 - **Explicitly not planned:** Jev as a `StepRiskScorer` backend (contract is
