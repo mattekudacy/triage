@@ -16,6 +16,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **`mcp_error_metadata(exc)`** (`triage/mcp_errors.py`) returns
+  `{"json_rpc_code": code}` from an MCP `McpError` / `MCPError`, ready to pass to
+  `Step(metadata=...)` so `RulesClassifier`'s structured-code matching can use it. Opt-in,
+  standard library only. Checked against mcp 1.30.0 and 2.3.0. It does not help with failed
+  tool calls on official Python SDK servers, which return an error result and no code.
+  `mcp>=1.0` is now in the `dev` extra for its tests.
+
 - **`wrap_openai_agents()`** (`triage/adapters/openai_agents.py`, extra
   `triage-agent[openai-agents]`), an adapter for the OpenAI Agents SDK. It uses only
   `Runner.run()` and `RunHooks`, records one step per tool call, counts token usage, and

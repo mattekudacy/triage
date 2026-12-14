@@ -39,6 +39,7 @@ triage/                   — importable package
   suspension_redis.py     — RedisSuspensionStore (requires redis)
   breaker.py              — CircuitBreaker, BreakerState (CLOSED/OPEN/HALF_OPEN)
   breaker_store.py        — BreakerStore protocol, RedisBreakerStore (cross-worker state)
+  mcp_errors.py           — mcp_error_metadata() — JSON-RPC code from an MCP exception, no mcp import
   usage.py                — Usage, UsageMeter — token/cost accounting for max_tokens/max_cost_usd
   pricing.py              — PRICE_TABLE, lookup_cost() — Anthropic per-token rates
   streaming.py            — StreamRetryEvent — yielded by Agent.stream() at retry boundaries
