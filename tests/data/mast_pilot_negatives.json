@@ -1,0 +1,25 @@
+[
+  {
+    "mast_mode": "none",
+    "mast_name": "Not a MAST failure (software fault)",
+    "task": "An orchestrator agent configured with handoff sub-agents is called through the Agents API instead of the web UI.",
+    "steps": [
+      {
+        "index": 0,
+        "agent_id": "orchestrator",
+        "action": "start_run",
+        "llm_output": "Run created with only the primary agent loaded; its edges still point at sub-agent IDs."
+      },
+      {
+        "index": 1,
+        "agent_id": "orchestrator",
+        "action": "validate_graph",
+        "error": "500: Found edge ending at unknown node"
+      }
+    ],
+    "provenance": "transcribed:librechat-issue-12726",
+    "source_url": "https://github.com/LibreChat-AI/LibreChat/issues/12726",
+    "quote": "The API controllers ... only load the primary agent and pass agents: [primaryConfig] to createRun().",
+    "notes": "Cause is the reporter's analysis; the issue closed as completed with fix commits titled 'load handoff sub-agents on OpenAI-compat endpoints'. No maintainer comment on the page states the diagnosis. Steps paraphrase the issue's own words. Sub-agents never taking part can look like withheld information, but no agent held or dropped anything \u2014 graph construction failed deterministically."
+  }
+]

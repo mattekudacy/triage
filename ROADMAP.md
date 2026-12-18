@@ -52,7 +52,9 @@ Items are grouped by urgency. Within each group, order is rough priority.
   2.4: 1/1, 1.4: 1/2). See `docs/concepts/multi-agent-failures.md`'s "Pilot measurement
   scored once". One run, n=5, no negative-example set yet — a first data point, not a
   validated floor. Re-running for stability and building the negative half of the
-  corpus are the natural next steps, not yet started.
+  corpus are the natural next steps. Started 2026-12-18: `--repeats` support and a negatives file
+  with one real entry (sourcing more to the same standard was hard — see
+  `docs/concepts/multi-agent-failures.md`). The rerun itself is still not done.
 - ~~**Run `scripts/hybrid_ambiguity_accuracy.py` against a real model**~~ — done, scored
   once against `gpt-oss:120b`. Result is worse than expected: **100% override rate**
   (12/12) on the `unknown_labeled` group — every genuinely-unknown entry `RulesClassifier`

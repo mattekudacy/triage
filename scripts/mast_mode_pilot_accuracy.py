@@ -20,14 +20,15 @@ What this DOES measure: per-mode recall on 5 scorable entries (2 each for
 was excluded as ambiguous ground truth) plus a qualitative look at what the
 model says about the one ambiguous entry.
 
-What this does NOT measure, and the corpus does not yet support: precision /
-false-positive rate. There are no negative examples yet (real trajectories
-that resemble a MAST mode but aren't one) — see the corpus generator's
-docstring. A high recall number here says the model can find real MAST-mode
-signal when told what to look for; it says nothing about how often it would
-also fire on a trajectory that isn't one. Do not quote this script's recall
-number as if it settled that question — a corpus_ambiguous.json-style
-negative set is necessary follow-up before any accuracy claim is complete.
+False positives: tests/data/mast_pilot_negatives.json holds real trajectories
+that resemble a MAST mode but aren't one (right answer: "none"). It currently
+has ONE entry, and an easy one, so the false-positive line this script prints
+is a smoke test of the negative path, not a rate — see
+scripts/gen_mast_pilot_negatives.py. Do not quote it as one.
+
+--repeats N asks the model N times per entry and reports how often each answer
+came back, because LLM output varies run to run and one run cannot show
+whether a miss is stable.
 
 Requires an LLM backend — open by default, no key needed. Same
 backend-resolution rules as llm_classifier_accuracy.py / hybrid_ambiguity_
@@ -46,7 +47,7 @@ See docs/concepts/classifiers.md's "Open by default" note.
 
 Run:
     PYTHONPATH=. .venv/bin/python scripts/mast_mode_pilot_accuracy.py \\
-        [--model MODEL] [--max-tokens N]
+        [--model MODEL] [--max-tokens N] [--repeats N]
 """
 
 from __future__ import annotations
@@ -55,10 +56,12 @@ import argparse
 import json
 import os
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 CORPUS_PATH = Path("tests/data/mast_pilot_corpus.json")
+NEGATIVES_PATH = Path("tests/data/mast_pilot_negatives.json")
 _DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434/v1"
 _DEFAULT_OLLAMA_MODEL = "llama3.2"
 _DEFAULT_ANTHROPIC_MODEL = "claude-haiku-4-5-20251001"
@@ -230,6 +233,44 @@ def _sanity_check(clf: _MastModePilotClassifier) -> None:
         raise SystemExit(1)
 
 
+def score_pilot(
+    classify: Callable[[dict[str, Any]], str],
+    positives: list[dict[str, Any]],
+    negatives: list[dict[str, Any]],
+    repeats: int = 1,
+) -> dict[str, Any]:
+    """Ask ``classify`` about every entry ``repeats`` times; return raw counts.
+
+    ``per_entry`` maps provenance -> {answer: times}. A positive's hits count
+    answers equal to its mode; a negative's false positives count any answer
+    other than "none".
+    """
+    per_entry: dict[str, dict[str, int]] = {}
+    hits = {code: 0 for code in _MODE_DEFINITIONS}
+    totals = {code: 0 for code in _MODE_DEFINITIONS}
+    for entry in positives:
+        counts = per_entry.setdefault(entry["provenance"], {})
+        for _ in range(repeats):
+            got = classify(entry)
+            counts[got] = counts.get(got, 0) + 1
+            totals[entry["mast_mode"]] += 1
+            hits[entry["mast_mode"]] += got == entry["mast_mode"]
+    false_positives = 0
+    for entry in negatives:
+        counts = per_entry.setdefault(entry["provenance"], {})
+        for _ in range(repeats):
+            got = classify(entry)
+            counts[got] = counts.get(got, 0) + 1
+            false_positives += got != "none"
+    return {
+        "hits": hits,
+        "totals": totals,
+        "false_positives": false_positives,
+        "negative_asks": len(negatives) * repeats,
+        "per_entry": per_entry,
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -249,7 +290,15 @@ def main() -> None:
         help="Output token budget — pass a few hundred for reasoning models "
         f"(default: TRIAGE_LLM_MAX_TOKENS env var, else {_DEFAULT_MAX_TOKENS}).",
     )
+    parser.add_argument(
+        "--repeats",
+        type=int,
+        default=1,
+        help="Ask the model this many times per entry (default 1).",
+    )
     args = parser.parse_args()
+    if args.repeats < 1:
+        parser.error("--repeats must be at least 1")
 
     if not CORPUS_PATH.exists():
         raise SystemExit(f"Corpus not found: {CORPUS_PATH} — run scripts/gen_mast_pilot_corpus.py")
@@ -269,41 +318,38 @@ def main() -> None:
     scored = [e for e in entries if "ambiguous_with" not in e]
     ambiguous = [e for e in entries if "ambiguous_with" in e]
 
+    negatives = json.loads(NEGATIVES_PATH.read_text()) if NEGATIVES_PATH.exists() else []
+
     print("=" * 65)
     print(f"{len(scored)} scorable entries (single ground-truth label),")
     print(f"{len(ambiguous)} ambiguous entries (reported separately, not")
-    print("scored — see the corpus generator's docstring).")
-    print("NOTE: this is a RECALL-only measurement. No negative examples")
-    print("exist yet, so this says nothing about false-positive rate.")
+    print(f"scored), {len(negatives)} negative entries, {args.repeats} run(s) per entry.")
+    print("NOTE: the negative set is too small to give a false-positive rate.")
     print("=" * 65)
     print()
 
-    hits_by_mode: dict[str, int] = {code: 0 for code in _MODE_DEFINITIONS}
-    total_by_mode: dict[str, int] = {code: 0 for code in _MODE_DEFINITIONS}
-    misses = []
-    for entry in scored:
-        true_mode = entry["mast_mode"]
-        got = clf.classify(_build_prompt(entry))
-        total_by_mode[true_mode] += 1
-        if got == true_mode:
-            hits_by_mode[true_mode] += 1
-        else:
-            misses.append((entry, got))
+    result = score_pilot(lambda e: clf.classify(_build_prompt(e)), scored, negatives, args.repeats)
 
     print("── Per-mode recall ──────────────────────────────────────────────")
     for code, name in [(c, _MODE_DEFINITIONS[c].split(" — ")[0]) for c in _MODE_DEFINITIONS]:
-        total = total_by_mode[code]
+        total = result["totals"][code]
         if total == 0:
             print(f"  {code} {name}: no scorable entries in this pilot")
             continue
-        hits = hits_by_mode[code]
-        print(f"  {code} {name}: {hits}/{total}")
+        print(f"  {code} {name}: {result['hits'][code]}/{total}")
     print()
 
-    if misses:
-        print("Misses:")
-        for entry, got in misses:
-            print(f"  true={entry['mast_mode']:5} got={got:5} {entry['provenance']}")
+    print("── Answers per entry (answer: times) ────────────────────────────")
+    for entry in scored + negatives:
+        counts = result["per_entry"][entry["provenance"]]
+        truth = entry["mast_mode"]
+        shown = ", ".join(f"{a}: {n}" for a, n in sorted(counts.items()))
+        print(f"  true={truth:5} {entry['provenance']}  ->  {shown}")
+    print()
+
+    if negatives:
+        print("── Negatives (smoke test, not a rate) ───────────────────────────")
+        print(f"  wrong answers: {result['false_positives']}/{result['negative_asks']}")
         print()
 
     if ambiguous:
