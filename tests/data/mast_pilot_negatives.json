@@ -21,5 +21,35 @@
     "source_url": "https://github.com/LibreChat-AI/LibreChat/issues/12726",
     "quote": "The API controllers ... only load the primary agent and pass agents: [primaryConfig] to createRun().",
     "notes": "Cause is the reporter's analysis; the issue closed as completed with fix commits titled 'load handoff sub-agents on OpenAI-compat endpoints'. No maintainer comment on the page states the diagnosis. Steps paraphrase the issue's own words. Sub-agents never taking part can look like withheld information, but no agent held or dropped anything \u2014 graph construction failed deterministically."
+  },
+  {
+    "mast_mode": "none",
+    "mast_name": "Not a MAST failure (software fault)",
+    "task": "A crew plans two independent steps in parallel; one step's tool fails under tool_failure_policy='raise', and a reviewer agent runs after the planning agent.",
+    "steps": [
+      {
+        "index": 0,
+        "agent_id": "planner",
+        "action": "run_parallel_steps",
+        "tool_called": "failing_tool",
+        "error": "ToolExecutionFailedError"
+      },
+      {
+        "index": 1,
+        "agent_id": "planner",
+        "action": "aggregate_results",
+        "llm_output": "Failed step recorded as an ordinary failed todo; final answer synthesized; task marked completed."
+      },
+      {
+        "index": 2,
+        "agent_id": "reviewer",
+        "action": "review_planner_output",
+        "llm_output": "Reviewer agent started and ran."
+      }
+    ],
+    "provenance": "transcribed:crewai-issue-8088",
+    "source_url": "https://github.com/crewAIInc/crewAI/issues/8088",
+    "quote": "gather(return_exceptions=True) returns the exception as a value. Only HookAborted is rethrown; ToolExecutionFailedError reaches the generic failed-todo branch.",
+    "notes": "Cause is the reporter's reading of the aggregation code. No maintainer comment; the issue was closed as not planned by the stale bot, so no fix is confirmed. Steps paraphrase the issue. The reviewer running without the failed step's result can look like ignored or withheld input, but the exception was swallowed by deterministic error-handling code, not passed over by an agent."
   }
 ]

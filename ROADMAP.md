@@ -53,11 +53,12 @@ Items are grouped by urgency. Within each group, order is rough priority.
   scored once". One run, n=5, no negative-example set yet — a first data point, not a
   validated floor. Re-running for stability and building the negative half of the
   corpus are the natural next steps. Started 2026-12-18: `--repeats` support and a negatives file
-  with one real entry (sourcing more to the same standard was hard — see
+  with real entries (sourcing more to the same standard was hard — see
   `docs/concepts/multi-agent-failures.md`). Rerun done 2026-12-18 by the owner (`--repeats 5`,
   `gpt-oss-120b` on Groq): recall 23/25 across repeats, and the 1.4 miss on
   `github/copilot-cli#1180` is unstable (3/5 correct). The one negative was answered with a
-  mode 4 of 5 times — n=1, a warning sign, not a rate. More negatives are the next step.
+  mode 4 of 5 times — one scored entry, a warning sign, not a rate. A second negative (crewAI#8088)
+  was added afterwards and is unscored. More negatives are the next step.
 - ~~**Run `scripts/hybrid_ambiguity_accuracy.py` against a real model**~~ — done, scored
   once against `gpt-oss:120b`. Result is worse than expected: **100% override rate**
   (12/12) on the `unknown_labeled` group — every genuinely-unknown entry `RulesClassifier`

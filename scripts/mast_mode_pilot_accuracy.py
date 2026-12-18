@@ -22,7 +22,7 @@ model says about the one ambiguous entry.
 
 False positives: tests/data/mast_pilot_negatives.json holds real trajectories
 that resemble a MAST mode but aren't one (right answer: "none"). It currently
-has ONE entry, and an easy one, so the false-positive line this script prints
+has two entries, so the false-positive line this script prints
 is a smoke test of the negative path, not a rate — see
 scripts/gen_mast_pilot_negatives.py. Do not quote it as one.
 
@@ -358,7 +358,8 @@ def main() -> None:
             got = clf.classify(_build_prompt(entry))
             print(
                 f"  {entry['provenance']}: model said {got!r} "
-                f"(ambiguous between its true label and {entry['ambiguous_with']!r})"
+                f"(entry has no single label; one plausible reading is "
+                f"{entry['ambiguous_with']!r})"
             )
         print()
 
