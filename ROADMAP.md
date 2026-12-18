@@ -47,20 +47,17 @@ Items are grouped by urgency. Within each group, order is rough priority.
   `openai-agents>=0.19,<1`. Tested with a scripted model, not yet against a live one. Not
   covered yet: `Runner.run_streamed()`, cost in USD for `max_cost_usd`, and resuming a
   tool-approval interruption inside triage.
-- ~~**Run `scripts/mast_mode_pilot_accuracy.py` against a real model**~~ — done, scored
-  once against `gpt-oss:120b`: 4/5 recall across the 3 piloted MAST modes (2.5: 2/2,
-  2.4: 1/1, 1.4: 1/2). See `docs/concepts/multi-agent-failures.md`'s "Pilot measurement
-  scored once". One run, n=5, no negative-example set yet — a first data point, not a
-  validated floor. Re-running for stability and building the negative half of the
-  corpus are the natural next steps. Started 2026-12-18: `--repeats` support and a negatives file
-  with real entries (sourcing more to the same standard was hard — see
-  `docs/concepts/multi-agent-failures.md`). Rerun done 2026-12-18 by the owner (`--repeats 5`,
-  `gpt-oss-120b` on Groq): recall 23/25 across repeats, and the 1.4 miss on
-  `github/copilot-cli#1180` is unstable (3/5 correct). The one negative was answered with a
-  mode 4 of 5 times — one scored entry, a warning sign, not a rate. A second negative (crewAI#8088)
-  was added afterwards. A second rerun (2026-12-18) scored both negatives: LibreChat flipped to
-  correct (`none` 4/5), crewAI#8088 was never answered `none` (0/5), 6 wrong of 10 asks. Recall
-  23/25 -> 24/25 (1.4 miss now 7/10 pooled). More negatives and a prompt experiment are next.
+- ~~**Run `scripts/mast_mode_pilot_accuracy.py` against a real model, rerun it, add negative
+  examples**~~ — closed 2026-12-18 as a finished pilot, not a solved problem. First run
+  (`gpt-oss:120b`): 4/5 recall across the 3 piloted MAST modes. Rerun twice with
+  `--repeats 5` (`gpt-oss-120b` on Groq, run by the owner): recall 23/25 then 24/25, and the
+  one recurring miss (`github/copilot-cli#1180`, 1.4) is unstable, 7/10 pooled. The negatives
+  are the finding: on two real cited entries where the right answer is `none`, the model
+  named a mode in 6 of 10 asks in the second run, the harder one (crewAI#8088) 5 of 5, and
+  the easier one (LibreChat#12726) flipped between runs (wrong 4/5, then right 4/5). Two
+  entries is not a false-positive rate. See `docs/concepts/multi-agent-failures.md`'s
+  "Negatives and rerun support" and the two rerun sections. Follow-ups, each its own item
+  under "Longer term": more negatives, and a prompt experiment.
 - ~~**Run `scripts/hybrid_ambiguity_accuracy.py` against a real model**~~ — done, scored
   once against `gpt-oss:120b`. Result is worse than expected: **100% override rate**
   (12/12) on the `unknown_labeled` group — every genuinely-unknown entry `RulesClassifier`
@@ -173,10 +170,19 @@ API shape and needs no waitlist or key — same relationship Ollama has to Anthr
 
 - **Multi-agent failure taxonomy (MAST)** — phases 1 and 2 done (see
   `docs/concepts/multi-agent-failures.md`); phase 3 (extending `LLMClassifier`/a
-  semantic classifier to recognize MAST's 12 semantic-only modes) is scoped but not
-  measured — see the pilot-measurement item above. Once that pilot has a real number,
-  decide whether to source the remaining 9 modes and whether any earn a stable
-  `FailureType` member.
+  semantic classifier to recognize MAST's 12 semantic-only modes) has a pilot result: good
+  recall on 3 modes, but the model names a mode when the right answer is `none` (see the
+  closed pilot item above). Do not source the remaining 9 modes or add a stable
+  `FailureType` member until the two follow-ups below say a prompt can answer `none`.
+- **MAST pilot follow-up: more negatives** — real, cited multi-agent trajectories that look
+  like a mode but are not one, to the same standard as the positives (transcribed from an
+  issue, cause stated). Two exist in `tests/data/mast_pilot_negatives.json`; a rough false-positive
+  rate needs roughly 8-10. Untried candidate: crewAI#9040.
+- **MAST pilot follow-up: a prompt experiment** — can `scripts/mast_mode_pilot_accuracy.py`'s
+  prompt be changed so the model answers `none` on the negatives without losing recall? Needs
+  the larger negative set above and a model run, scored with `--repeats` and saved with `--out`.
+  Same warning as `HybridClassifier`'s: a prompt-only nudge did not move the override rate
+  there.
 - **Corpus F (gRPC status codes)** — optional. Tests whether the "protocol spec
   guarantees a code's meaning" structural signal that worked for JSON-RPC (corpus E)
   generalizes to another spec-backed protocol, or confirms corpus E's HTTP-code finding
