@@ -146,6 +146,46 @@ Blended: 4/5 — not quoted on its own per CLAUDE.md's per-type-not-aggregate ru
 
 **Read this as a first data point, not a floor.** n=5, one run, one model — the script's own docstring is explicit that this measures recall only: no negative examples exist yet (`error_corpus_ambiguous.json`-style true-negatives for these three modes), so this says nothing about false-positive rate, and LLM output is non-deterministic run to run. Before quoting "80% recall" anywhere outside this doc: rerun at least once more to see if the 1.4 miss is stable, and build the negative-example half of the corpus the way `hybrid_ambiguity_accuracy.py` did for the single-agent ambiguous set.
 
+### Negatives and rerun support (added 2026-12-18)
+
+`scripts/mast_mode_pilot_accuracy.py` now takes `--repeats N` (ask the model N times per entry and print how often each answer came back) and scores `tests/data/mast_pilot_negatives.json`, built by `scripts/gen_mast_pilot_negatives.py`. **That file has two entries**, so the line the script prints for it is a smoke test of the scoring path, not a false-positive rate.
+
+Sourcing negatives to the same standard as the positives (a real cited issue, transcribed) was harder than sourcing positives. Two qualified: [LibreChat#12726](https://github.com/LibreChat-AI/LibreChat/issues/12726) (a 500 error from graph validation, an easy case) and [crewAI#8088](https://github.com/crewAIInc/crewAI/issues/8088) (a swallowed tool exception lets a downstream reviewer agent run without the failed step's result, a harder one). Both causes are the reporter's analysis, not a maintainer's diagnosis, and #8088 was closed as not planned by the stale bot. Rejected: [agent-framework#3161](https://github.com/microsoft/agent-framework/issues/3161) and [Flowise#3571](https://github.com/FlowiseAI/Flowise/issues/3571) (no diagnosis), [dify#47788](https://github.com/langgenius/dify/issues/47788) (not a multi-agent trajectory), [langchain#27656](https://github.com/langchain-ai/langchain/issues/27656) and [openai-agents-python#5392](https://github.com/openai/openai-agents-python/issues/5392) (errors with no agent trajectory to judge), and [ragflow#21241](https://github.com/infiniflow/ragflow/issues/21241) (conversation history dropped in code; arguably MAST 1.4 itself, so the label is not clean). [crewAI#9040](https://github.com/crewAIInc/crewAI/issues/9040) looked promising but could not be read because the fetch service was rate-limited; it is an untried candidate.
+
+### Rerun with `--repeats 5` (2026-12-18)
+
+Run by the owner: `openai/gpt-oss-120b` on Groq (OpenAI-compatible endpoint), `--max-tokens 500`, 5 asks per entry, same prompt as the first run. The first run used the same model name on Ollama Cloud, so the two are the same model family through different hosts; this was not checked to be identical.
+
+| Mode | Correct answers |
+|---|---|
+| 2.5 Ignored Other Agent's Input | 10/10 (2 entries x 5) |
+| 2.4 Information Withholding | 5/5 (1 entry x 5) |
+| 1.4 Loss of Conversation History | 8/10 (2 entries x 5) |
+
+- **The 1.4 miss is not stable.** `github/copilot-cli#1180` was answered `1.4` 3 times and `2.4` 2 times. The first run's single miss on it (`2.4`) was therefore not a fixed property of the entry; the model is split on it. `langchain-ai/langgraph#2395` was `1.4` all 5 times. Five asks of one model are not independent evidence of how it behaves on other 1.4 cases.
+- **The first negative was answered wrongly 4 of 5 times** (`2.5` four times, `none` once) for `librechat-issue-12726`, a plain 500 error from graph validation, which should have been the easiest negative. With one scored entry this is not a false-positive rate, but it is a warning sign: on the one entry where "none" was the answer, the model usually named a mode, which is the same direction as the override finding for `HybridClassifier` on single-agent failures. The second negative (crewAI#8088) was added after this run and has not been scored. The earlier "4/5 recall" should not be quoted without it, because that figure had no way to show this.
+- **The ambiguous entry** (`openai-agents-python#348`) was answered `2.5`, one of its two plausible readings. The script's printed "ambiguous between its true label and '2.5'" line is awkward because that entry's `ambiguous_with` is itself `2.5`; the entry has no single label.
+- **What this does not show:** anything about the other nine MAST modes, other models, or negatives that are harder than this one. The run covered 5 scorable positives and 1 negative.
+
+### Second rerun, with both negatives (2026-12-18)
+
+Run by the owner, same model, host, settings and `--repeats 5`, on the branch that has both negatives. The output was pasted, not saved with `--out`, so it is not independently checkable.
+
+| Entry | Right answer | Answers (5 asks) |
+|---|---|---|
+| `github/copilot-cli#1180` | 1.4 | 1.4 four times, 2.4 once |
+| `librechat-issue-12726` | none | none four times, 2.5 once |
+| `crewai-issue-8088` | none | 2.4 four times, 2.5 once (never `none`) |
+
+Recall: 2.5 10/10, 2.4 5/5, 1.4 9/10. Negatives: 6 wrong of 10 asks.
+
+- **The LibreChat negative flipped between runs.** The first run answered it wrongly 4 of 5 times; this run answered it correctly 4 of 5 times. Same model, same prompt. Pooled it is `none` 5 of 10. Whatever the model is doing on this entry, a single five-ask run does not characterise it, so neither run's number should be quoted alone.
+- **The harder negative was never answered `none`** (0 of 5). The crewAI case, where a downstream agent really did run without an upstream result, was read as information withholding (2.4) or ignored input (2.5) every time. That is the one signal that is consistent across the pilot: when something is missing downstream, the model names a mode even when the cause is a software fault. It rests on one entry in one run.
+- **The 1.4 miss on `copilot-cli#1180` is smaller and still unstable:** 7 of 10 correct across both runs.
+- **What this does not show:** a false-positive rate (two entries), behaviour on other modes or models, or whether a different prompt would do better. Per-ask answers are random enough that the pooled counts above are descriptions of these 25 asks, not estimates of a rate.
+
+The negative results matter more than the recall: before any MAST mode is considered for a stable `FailureType` or a production prompt, the negative set needs to grow, and a prompt that answers `none` correctly needs to be found.
+
 ## Recommended phasing
 
 1. ✅ **Done.** `Step.agent_id: str | None = None` — pure additive field, zero behavior change for existing callers. `otel_ingest.trajectory_from_spans()` populates it from `gen_ai.agent.id`/`gen_ai.agent.name` when present (`id` preferred when both are set). Cross-agent loop detection ships too — but the honest correction to this doc's own earlier estimate: it needed **zero changes** to `_is_loop_window()`'s matching logic, not an extension of it. That function was already agent-agnostic (it only ever compared `tool_called`/`tool_input`, never looked at agent identity, because the field didn't exist) — adding `agent_id` to `Step` made the existing single-agent test suite's matching logic correct for the multi-agent case for free. Pinned by `test_loop_detected_across_different_agent_ids` in `tests/test_classifier_rules.py`, so a future change can't accidentally narrow it back to same-agent-only without a test failing. `RulesClassifier`'s docstring and the `classify()` comment above the loop check now document this as deliberate, not unnoticed.
