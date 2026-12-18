@@ -20,6 +20,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Opt-in OTel span auto-capture in `Agent.run()`** (`triage/observability/otel_capture.py`).
+  Install `SpanCollector()` on your tracer provider and a callable that emits spans but never
+  calls `record_step()` gets its trajectory built from them, per attempt, on success and failure.
+  No new `Agent.__init__` argument. If the callable records any step itself, captured spans are
+  ignored for that attempt. Captured steps are risk-scored after the tool ran, so the scorer
+  cannot block them. `run()`/`resume()` only: `stream()` is not covered.
+  `trajectory_from_spans()` gained `renumber=True` for contiguous `Step.index`. Design:
+  `docs/plans/2026-12-18-otel-span-autocapture-design.md`.
+
 - **Corpus F: 9 real gRPC errors with their status codes** (`tests/data/error_corpus_f.json`,
   `scripts/gen_error_corpus_f.py`). Frozen and not scored; `RulesClassifier` ignores `grpc_status`.
   `docs/known-limitations.md` records the mapping hypothesis and prediction first.

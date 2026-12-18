@@ -111,7 +111,9 @@ _AGENT_ID_KEYS = ("gen_ai.agent.id", "gen_ai.agent.name")
 _GEN_AI_PREFIX = "gen_ai."
 
 
-def trajectory_from_spans(spans: Sequence[Any], *, include_all: bool = False) -> Trajectory:
+def trajectory_from_spans(
+    spans: Sequence[Any], *, include_all: bool = False, renumber: bool = False
+) -> Trajectory:
     """Convert finished OTel spans into a Trajectory.
 
     Parameters
@@ -130,6 +132,11 @@ def trajectory_from_spans(spans: Sequence[Any], *, include_all: bool = False) ->
         also contains internal/infra spans (DB calls, framework-internal
         bookkeeping) that would just add noise. Pass ``True`` to convert
         every span given, e.g. if you already filtered the list yourself.
+
+    renumber:
+        By default ``Step.index`` is the span's position in the *unfiltered*
+        sorted list, so filtering leaves gaps. ``True`` numbers the kept steps
+        contiguously from 0.
 
     Spans are ordered by ``end_time`` (falling back to ``start_time``, then
     input order) before conversion, since callers may hand these in
@@ -163,7 +170,7 @@ def trajectory_from_spans(spans: Sequence[Any], *, include_all: bool = False) ->
         error, exception_type = _extract_error(span, attrs, is_error)
         agent_id = _first_present(attrs, _AGENT_ID_KEYS)
         step = Step(
-            index=i,
+            index=len(steps) if renumber else i,
             action=_first_present(attrs, _OPERATION_NAME_KEYS) or getattr(span, "name", "") or "",
             tool_called=_first_present(attrs, _TOOL_NAME_KEYS),
             tool_input=_decode_json_field(_first_present(attrs, _TOOL_INPUT_KEYS)),

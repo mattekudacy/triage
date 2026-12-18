@@ -36,6 +36,28 @@ That last row connects to `RulesClassifier`'s structured-error-code matching (se
 
 By default, only spans that look like meaningful work — any `gen_ai.*` attribute, an HTTP status attribute, or an `ERROR` status — become a `Step`. A real trace tree also contains internal/infrastructure spans (DB calls, framework bookkeeping) that would just add noise; pass `include_all=True` to convert every span given, e.g. if you've already filtered the list yourself.
 
+## Letting `Agent` capture the spans for you
+
+The pattern above has two hazards: the shared exporter's `clear()` also wipes a concurrent run's spans, and nothing runs the replay loop if you forget the `finally`. As an alternative, install a collector once and drop the replay loop:
+
+```python
+from triage.observability.otel_capture import SpanCollector
+
+provider.add_span_processor(SpanCollector())
+
+async def agent(task, **_kwargs):      # no record_step, no exporter
+    return await already_instrumented_search(tracer, task)
+```
+
+At the end of each attempt, `Agent.run()` converts the spans that ended inside that attempt into steps. Things to know:
+
+- If the callable calls `record_step()` itself during an attempt, the captured spans for that attempt are ignored. There is no mixing and no de-duplication.
+- A configured `risk_scorer` scores captured steps, but only after the tool has run, so it cannot block them. For blocking, keep manual `record_step()` or use the Claude plugin's `PreToolUse` hook.
+- `stream()` is not covered. Spans that end after the attempt, or in a thread pool that drops context, are missed.
+- `update_state()` has no span equivalent, so checkpoints from captured steps carry little state.
+- `SpanCollector(max_spans=N)` bounds memory per attempt (default 10,000).
+- Only tested against `opentelemetry-sdk` 1.46.2 with in-process spans.
+
 ## Current scope
 
-`trajectory_from_spans()` is a pure conversion function — you still call it and loop over the result yourself, as the example shows. There's no `Agent`-level auto-capture yet (no new `Agent.__init__` parameter): that would need to hook the exact window around the wrapped callable's execution without duplicating any manual `record_step()` calls the callable itself makes, which needs its own design pass. Worth watching if you'd use it — [open an issue](https://github.com/mattekudacy/triage/issues).
+`trajectory_from_spans()` is a pure conversion function. The runnable example uses it directly; the `SpanCollector` route above is new and has no runnable example yet. If you'd use it, [open an issue](https://github.com/mattekudacy/triage/issues) with what you hit.
