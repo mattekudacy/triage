@@ -58,7 +58,9 @@ Items are grouped by urgency. Within each group, order is rough priority.
   `gpt-oss-120b` on Groq): recall 23/25 across repeats, and the 1.4 miss on
   `github/copilot-cli#1180` is unstable (3/5 correct). The one negative was answered with a
   mode 4 of 5 times — one scored entry, a warning sign, not a rate. A second negative (crewAI#8088)
-  was added afterwards and is unscored. More negatives are the next step.
+  was added afterwards. A second rerun (2026-12-18) scored both negatives: LibreChat flipped to
+  correct (`none` 4/5), crewAI#8088 was never answered `none` (0/5), 6 wrong of 10 asks. Recall
+  23/25 -> 24/25 (1.4 miss now 7/10 pooled). More negatives and a prompt experiment are next.
 - ~~**Run `scripts/hybrid_ambiguity_accuracy.py` against a real model**~~ — done, scored
   once against `gpt-oss:120b`. Result is worse than expected: **100% override rate**
   (12/12) on the `unknown_labeled` group — every genuinely-unknown entry `RulesClassifier`

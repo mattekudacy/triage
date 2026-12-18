@@ -167,7 +167,24 @@ Run by the owner: `openai/gpt-oss-120b` on Groq (OpenAI-compatible endpoint), `-
 - **The ambiguous entry** (`openai-agents-python#348`) was answered `2.5`, one of its two plausible readings. The script's printed "ambiguous between its true label and '2.5'" line is awkward because that entry's `ambiguous_with` is itself `2.5`; the entry has no single label.
 - **What this does not show:** anything about the other nine MAST modes, other models, or negatives that are harder than this one. The run covered 5 scorable positives and 1 negative.
 
-The negative result matters more than the recall: before any MAST mode is considered for a stable `FailureType` or a production prompt, the negative set needs to grow, and a prompt that answers `none` correctly needs to be found.
+### Second rerun, with both negatives (2026-12-18)
+
+Run by the owner, same model, host, settings and `--repeats 5`, on the branch that has both negatives. The output was pasted, not saved with `--out`, so it is not independently checkable.
+
+| Entry | Right answer | Answers (5 asks) |
+|---|---|---|
+| `github/copilot-cli#1180` | 1.4 | 1.4 four times, 2.4 once |
+| `librechat-issue-12726` | none | none four times, 2.5 once |
+| `crewai-issue-8088` | none | 2.4 four times, 2.5 once (never `none`) |
+
+Recall: 2.5 10/10, 2.4 5/5, 1.4 9/10. Negatives: 6 wrong of 10 asks.
+
+- **The LibreChat negative flipped between runs.** The first run answered it wrongly 4 of 5 times; this run answered it correctly 4 of 5 times. Same model, same prompt. Pooled it is `none` 5 of 10. Whatever the model is doing on this entry, a single five-ask run does not characterise it, so neither run's number should be quoted alone.
+- **The harder negative was never answered `none`** (0 of 5). The crewAI case, where a downstream agent really did run without an upstream result, was read as information withholding (2.4) or ignored input (2.5) every time. That is the one signal that is consistent across the pilot: when something is missing downstream, the model names a mode even when the cause is a software fault. It rests on one entry in one run.
+- **The 1.4 miss on `copilot-cli#1180` is smaller and still unstable:** 7 of 10 correct across both runs.
+- **What this does not show:** a false-positive rate (two entries), behaviour on other modes or models, or whether a different prompt would do better. Per-ask answers are random enough that the pooled counts above are descriptions of these 25 asks, not estimates of a rate.
+
+The negative results matter more than the recall: before any MAST mode is considered for a stable `FailureType` or a production prompt, the negative set needs to grow, and a prompt that answers `none` correctly needs to be found.
 
 ## Recommended phasing
 
