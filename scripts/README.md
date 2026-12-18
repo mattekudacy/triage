@@ -14,6 +14,7 @@ All are run from the repo root with `PYTHONPATH=.`.
 | `llm_classifier_accuracy.py` | Scores corpus D with `LLMClassifier`/`HybridClassifier` alongside `RulesClassifier` — **requires an LLM backend**, makes real calls |
 | `hybrid_ambiguity_accuracy.py` | Measures `HybridClassifier`'s override rate on genuinely-ambiguous inputs — **requires an LLM backend**, makes real calls. `--systemone --sweep` measures `SystemOneClassifier` instead and needs a `laya-serve` or Jev key |
 | `mast_mode_pilot_accuracy.py` | Pilot: can an LLM tell apart 3 of the 12 semantic-only MAST modes (2.5, 2.4, 1.4)? Separate experimental prompt, does not touch `LLMClassifier` — **requires an LLM backend**, makes real calls |
+| `make_demo_corrections.py` | Writes a `corrections.jsonl` from the training corpora so `calibrate_threshold()` can be tried end to end — a plumbing check, not a measurement; makes no API calls |
 
 All three "requires an LLM backend" scripts are **open by default, no key needed**: with
 nothing configured they talk to a local Ollama server (`http://localhost:11434/v1`,
