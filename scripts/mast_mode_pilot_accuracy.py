@@ -28,7 +28,8 @@ scripts/gen_mast_pilot_negatives.py. Do not quote it as one.
 
 --repeats N asks the model N times per entry and reports how often each answer
 came back, because LLM output varies run to run and one run cannot show
-whether a miss is stable.
+whether a miss is stable. --out FILE saves the raw answers as JSON so a quoted
+result can be checked later.
 
 Requires an LLM backend — open by default, no key needed. Same
 backend-resolution rules as llm_classifier_accuracy.py / hybrid_ambiguity_
@@ -47,7 +48,7 @@ See docs/concepts/classifiers.md's "Open by default" note.
 
 Run:
     PYTHONPATH=. .venv/bin/python scripts/mast_mode_pilot_accuracy.py \\
-        [--model MODEL] [--max-tokens N] [--repeats N]
+        [--model MODEL] [--max-tokens N] [--repeats N] [--out FILE]
 """
 
 from __future__ import annotations
@@ -271,6 +272,57 @@ def score_pilot(
     }
 
 
+def format_report(
+    result: dict[str, Any],
+    scored: list[dict[str, Any]],
+    negatives: list[dict[str, Any]],
+    ambiguous: list[dict[str, Any]],
+    ambiguous_answers: dict[str, str],
+    repeats: int,
+) -> str:
+    """Render ``score_pilot()`` output as the text the script prints."""
+    out = [
+        "=" * 65,
+        f"{len(scored)} scorable entries (single ground-truth label),",
+        f"{len(ambiguous)} ambiguous entries (reported separately, not",
+        f"scored), {len(negatives)} negative entries, {repeats} run(s) per entry.",
+        "NOTE: the negative set is too small to give a false-positive rate.",
+        "=" * 65,
+        "",
+        "── Per-mode recall ──────────────────────────────────────────────",
+    ]
+    for code, desc in _MODE_DEFINITIONS.items():
+        name = desc.split(" — ")[0]
+        total = result["totals"][code]
+        if total == 0:
+            out.append(f"  {code} {name}: no scorable entries in this pilot")
+        else:
+            out.append(f"  {code} {name}: {result['hits'][code]}/{total}")
+    out += ["", "── Answers per entry (answer: times) ────────────────────────────"]
+    for entry in scored + negatives:
+        counts = result["per_entry"][entry["provenance"]]
+        shown = ", ".join(f"{a}: {n}" for a, n in sorted(counts.items()))
+        out.append(f"  true={entry['mast_mode']:5} {entry['provenance']}  ->  {shown}")
+    out.append("")
+    if negatives:
+        out += [
+            "── Negatives (smoke test, not a rate) ───────────────────────────",
+            f"  wrong answers: {result['false_positives']}/{result['negative_asks']}",
+            "",
+        ]
+    if ambiguous:
+        out.append("── Ambiguous ground-truth entries (not scored) ────────────────────")
+        for entry in ambiguous:
+            out.append(
+                f"  {entry['provenance']}: model said "
+                f"{ambiguous_answers[entry['provenance']]!r} "
+                f"(entry has no single label; one plausible reading is "
+                f"{entry['ambiguous_with']!r})"
+            )
+        out.append("")
+    return "\n".join(out)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -296,6 +348,12 @@ def main() -> None:
         default=1,
         help="Ask the model this many times per entry (default 1).",
     )
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=None,
+        help="Write the raw model answers to this JSON file.",
+    )
     args = parser.parse_args()
     if args.repeats < 1:
         parser.error("--repeats must be at least 1")
@@ -317,51 +375,27 @@ def main() -> None:
 
     scored = [e for e in entries if "ambiguous_with" not in e]
     ambiguous = [e for e in entries if "ambiguous_with" in e]
-
     negatives = json.loads(NEGATIVES_PATH.read_text()) if NEGATIVES_PATH.exists() else []
 
-    print("=" * 65)
-    print(f"{len(scored)} scorable entries (single ground-truth label),")
-    print(f"{len(ambiguous)} ambiguous entries (reported separately, not")
-    print(f"scored), {len(negatives)} negative entries, {args.repeats} run(s) per entry.")
-    print("NOTE: the negative set is too small to give a false-positive rate.")
-    print("=" * 65)
-    print()
-
     result = score_pilot(lambda e: clf.classify(_build_prompt(e)), scored, negatives, args.repeats)
+    ambiguous_answers = {e["provenance"]: clf.classify(_build_prompt(e)) for e in ambiguous}
+    print(format_report(result, scored, negatives, ambiguous, ambiguous_answers, args.repeats))
 
-    print("── Per-mode recall ──────────────────────────────────────────────")
-    for code, name in [(c, _MODE_DEFINITIONS[c].split(" — ")[0]) for c in _MODE_DEFINITIONS]:
-        total = result["totals"][code]
-        if total == 0:
-            print(f"  {code} {name}: no scorable entries in this pilot")
-            continue
-        print(f"  {code} {name}: {result['hits'][code]}/{total}")
-    print()
-
-    print("── Answers per entry (answer: times) ────────────────────────────")
-    for entry in scored + negatives:
-        counts = result["per_entry"][entry["provenance"]]
-        truth = entry["mast_mode"]
-        shown = ", ".join(f"{a}: {n}" for a, n in sorted(counts.items()))
-        print(f"  true={truth:5} {entry['provenance']}  ->  {shown}")
-    print()
-
-    if negatives:
-        print("── Negatives (smoke test, not a rate) ───────────────────────────")
-        print(f"  wrong answers: {result['false_positives']}/{result['negative_asks']}")
-        print()
-
-    if ambiguous:
-        print("── Ambiguous ground-truth entries (not scored) ────────────────────")
-        for entry in ambiguous:
-            got = clf.classify(_build_prompt(entry))
-            print(
-                f"  {entry['provenance']}: model said {got!r} "
-                f"(entry has no single label; one plausible reading is "
-                f"{entry['ambiguous_with']!r})"
+    if args.out:
+        args.out.write_text(
+            json.dumps(
+                {
+                    "model": model,
+                    "base_url": base_url,
+                    "max_tokens": args.max_tokens,
+                    "repeats": args.repeats,
+                    "result": result,
+                    "ambiguous_answers": ambiguous_answers,
+                },
+                indent=1,
             )
-        print()
+        )
+        print(f"Raw answers written to {args.out}")
 
 
 if __name__ == "__main__":

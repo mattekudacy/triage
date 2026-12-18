@@ -24,6 +24,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   prints how often each answer came back, and scores `tests/data/mast_pilot_negatives.json`
   (two real, cited entries — too few for a false-positive rate). Run once with
   `--repeats 5` against `gpt-oss-120b`: results in `docs/concepts/multi-agent-failures.md`.
+  `--out FILE` saves the raw answers.
 
 - **`calibrate_threshold()`** (`triage/calibration.py`) re-asks your semantic classifier about the
   failures saved by `record_correction()` and suggests a `HybridClassifier`
