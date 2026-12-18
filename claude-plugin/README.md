@@ -59,6 +59,16 @@ session. The default matcher (`hooks/hooks.json`) is `Bash|mcp__.*`: shell comma
 MCP/custom tools whose name is itself the action (`send_email`, `charge_card`). If you want
 broader coverage, edit the `matcher` field yourself — the tradeoff is more noise per session.
 
+## Skill: using-triage
+
+The plugin also carries a skill, `skills/using-triage/SKILL.md`, that tells Claude how to add
+`triage-agent` to your own agent code: injecting `record_step`, writing a `FailurePolicy`, picking
+a classifier (and what the rules classifier cannot detect), and recording corrections. It is
+guidance only: it does not run anything, and it is unrelated to the risk gate hook above. Its
+example is run by the test suite (`tests/test_using_triage_skill.py`) so it cannot silently go
+stale. Whether Claude Code picks it up depends on the plugin being enabled; it has not been
+loaded in a live Claude Code session by the author.
+
 ## Configuration
 
 Copy `config.example.json` to `config.json` in this directory to customize thresholds or add
