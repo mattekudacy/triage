@@ -202,6 +202,8 @@ API shape and needs no waitlist or key — same relationship Ollama has to Anthr
   `record_step()` calls without duplicating them) was deliberately deferred — needs its
   own design pass on span-capture timing and de-duplication before `Agent.__init__`'s
   stable arg list grows for it.
+  Design proposal written 2026-12-18 (`docs/plans/2026-12-18-otel-span-autocapture-design.md`):
+  not implemented, waiting for the owner's decisions in its section 8.
 
 ### Watching for adoption signal (no action planned)
 
