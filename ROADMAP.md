@@ -5,6 +5,103 @@ type to a recovery strategy. This document tracks what has shipped and what come
 
 ---
 
+## Plan for the next two quarters (drafted 2026-12-19)
+
+**Where things stand.** The mechanism is built: classify, route, checkpoint, suspend, budget, trace,
+and now capture spans without hand instrumentation. The open question is the thesis itself, *does routing
+a failure to a type-specific recovery beat a plain retry?*, and today the evidence is thin:
+
+- On held-out data, `RulesClassifier` gets the routing-sensitive types (wrong tool, bad schema) right
+  8% of the time on corpus D and 44% on corpus E, and nearly all of E's gain came from JSON-RPC codes.
+  The self-healing types (86%) are the ones where any retry works anyway.
+- Every semantic classifier measured so far (`LLMClassifier`, `HybridClassifier`, hosted Jev) turns a
+  correct `UNKNOWN` into a confident wrong guess, and no confidence threshold fixed that.
+- The only end-to-end comparison against plain retry is `scripts/bench_synthetic.py`, which is a
+  mechanism demo built so the hint matters. There is no measurement on a real agent.
+- 85 commits and roughly 13,000 lines have landed since v1.0.1 (2026-08-17). PyPI users have none of it.
+
+So the plan is ordered by what would change the project's direction, not by what is easiest to build.
+Each theme ends in a decision, and a negative result is a valid outcome that gets written down.
+
+### Theme 1 — Ship what is on main (owner only)
+
+- **Cut v1.1.** Owner action: the release is triggered by a `__version__` change on main, which
+  automated runs must never make. Before it: fold the `[Unreleased]` changelog into a version section,
+  and add the missing `[1.0.1]` section (the tag exists, the changelog entry does not).
+- **Exit:** v1.1 on PyPI, with `SpanCollector` and `calibrate_threshold()` marked experimental in its notes.
+
+### Theme 2 — Measure the thesis end to end
+
+- **Design first** (`docs/plans/`, owner merges before any build): a benchmark where a real model runs
+  a real tool-using task, faults are injected from the *real* error strings and codes in corpora D-F, and
+  three arms are compared: no recovery, plain retry with no hint, and triage. The design must pick a
+  task set the owner can run with a free or cheap model (Ollama or Groq), fix the number of runs, and say
+  in advance what result would count as "routing does not help".
+- **Build, then the owner runs it once.** Results go in `docs/known-limitations.md` and the README,
+  split by self-healing vs routing-sensitive, with the run's raw output saved.
+- **Exit:** a measured answer to "triage vs plain retry" on a real agent. If routing does not beat retry
+  outside the synthetic bench, the README's pitch changes to what *is* measured (budgets, suspension,
+  checkpoints, risk gate), and Themes 3-4 shrink accordingly.
+
+### Theme 3 — Structured signals instead of message text
+
+Corpus E showed text patterns do not transfer between vendors, but codes that a spec guarantees do.
+Continue down that path, one protocol at a time, each scored once on frozen data:
+
+- **Finish corpus F (gRPC).** Source more routing-sensitive entries (UNIMPLEMENTED, INVALID_ARGUMENT),
+  write the mapping from the gRPC spec table alone, then score once.
+- **Scope a corpus G: vendor error-body fields.** Many APIs return a typed error body alongside the HTTP
+  status (an `error.type` or `error.code` field). Check whether any of these fields distinguishes "no such
+  tool" or "bad arguments" from other 400s *by documented contract*, not by wording. Scope document
+  first. If no vendor documents such a field, record that and stop.
+- **Exit:** for each protocol, a written yes/no on whether its codes recover routing-sensitive recall
+  without losing `RulesClassifier`'s 100% precision.
+
+### Theme 4 — Semantic classification: one more try, then a decision
+
+- **Owner measures `SystemOneClassifier` on local Laya** (command already in the section below).
+- **Gate.** If Laya can leave a true `UNKNOWN` as `UNKNOWN` at a usable threshold: build the CI accuracy
+  floor pinned to that model version, then resume MAST phase 3 (more negatives, the prompt experiment).
+  If it cannot: stop adding semantic-classifier features, keep the existing ones as opt-in and
+  experimental, and say plainly in the docs that triage's routing is rules plus structured codes.
+- **MAST negatives** (research, no model needed) can proceed in parallel, since the gate needs them either way.
+- **Exit:** a written decision on whether semantic classification stays on the roadmap.
+
+### Theme 5 — Zero-instrumentation adoption
+
+`SpanCollector` is the shortest path from "I have an agent" to "triage sees its failures", but it has
+only been tested against spans written for the tests.
+
+- **Check it against real emitters.** Run it against the spans that real instrumentation libraries and
+  framework tracers actually emit, and record which attribute names `trajectory_from_spans()` misses.
+  Extend the key lists only for spellings found in real output.
+- **Runnable example and getting-started page** built on `SpanCollector`, so the shortest path is the
+  documented one.
+- **`stream()` support**, after a short design note on abandoned streams.
+- **Only after real use:** consider `Agent(span_collector=...)`. It grows a stable signature, so it waits.
+- **Exit:** at least one real framework's spans classified correctly with zero `record_step()` calls,
+  shown in a runnable example.
+
+### Not in this plan
+
+Unchanged from the sections below: no new `FailureType` members, no widening of the HTTP status tables,
+no vendor default classifier, no SDK-internal adapter hooks. The "Watching for adoption signal" items
+stay parked.
+
+### Maintenance (fixes, not roadmap)
+
+Worth doing, small, no decisions needed:
+
+- `calibrate_threshold()` and `load_corrections()` silently return zero corrections when the file path
+  does not exist. Warn or raise when a path given by name is missing.
+- `CLAUDE.md` is stale: it says 709 tests (1005 today), lists corpora A-C (A-F exist), and the `otel`
+  extras row omits `otel_capture.py`.
+- `CHANGELOG.md` has no `[1.0.1]` section (folded into Theme 1).
+- The one test warning comes from LangGraph's own import (`LangChainPendingDeprecationWarning`), not
+  triage. Nothing to fix here unless it becomes an error.
+
+---
+
 ## Done (v0.1–v0.23)
 
 | Version | Feature                           | Description                                                                                                                                                                                                                   |
