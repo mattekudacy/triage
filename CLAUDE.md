@@ -51,6 +51,7 @@ triage/                   — importable package
     otel.py               — resolve_tracer(), run_span/classify_span/dispatch_span context managers (lazy OTel import)
     metrics.py            — resolve_meter() + five instruments (lazy OTel import)
     otel_ingest.py         — trajectory_from_spans() — build a Trajectory from spans a framework already emits (inverse of otel.py)
+    otel_capture.py       — SpanCollector — opt-in span capture for Agent.run() (duck-typed SpanProcessor, no OTel import)
   bench.py                — run_benchmark(), BenchReport, BenchResult — eval harness with baseline comparison
   feedback.py             — Correction, record_correction(), coverage_report() — misclassification feedback loop
   calibration.py          — calibrate_threshold() — confidence_threshold suggestion from corrections
@@ -314,14 +315,16 @@ them. The one exception is opt-in: `Agent(strict_idempotency=True)` escalates ra
 retrying when a non-idempotent step is in the trajectory. `Trajectory.append()` warns
 (`non_monotonic_step_index`) on a non-increasing index but still appends.
 
-**`otel_ingest.trajectory_from_spans()` is a pure function, not an `Agent`-level auto-capture.**
-It takes finished spans and returns a `Trajectory` — the caller still loops over
-`trajectory.steps` and calls `record_step()` themselves (see `examples/otel_trajectory.py`).
-Wiring this directly into `Agent.run()`'s lifecycle (auto-capturing spans around the wrapped
-callable's execution window, merging with any manual `record_step()` calls without duplicating
-them) was deliberately deferred rather than rushed into the same change — it needs its own
-design pass on span-capture timing and de-duplication, and `Agent.__init__`'s stable arg list
-shouldn't grow for a mechanism that hasn't been used in anger yet. `RulesClassifier` field
+**`otel_ingest.trajectory_from_spans()` is a pure function; auto-capture lives beside it.**
+It takes finished spans and returns a `Trajectory`. `Agent.run()` can also capture spans itself,
+opt-in, via `observability/otel_capture.py`: the user installs a `SpanCollector` on their tracer
+provider, `_run_loop` publishes a per-attempt sink in a `ContextVar`, and `_harvest_captured_spans`
+converts it at the end of the attempt. Decisions not to re-litigate (rationale in
+`docs/plans/2026-12-18-otel-span-autocapture-design.md`): `Agent` never installs a processor on
+global OTel state; no `Agent.__init__` argument; manual `record_step()` wins per attempt and there
+is no fuzzy de-duplication (it would delete the repeated calls `LOOP_DETECTED` needs); scoping is by
+`ContextVar`, not trace id (runs inside one user span share a trace id); `stream()` is not covered.
+Risk scoring of captured steps happens after the tool ran, so it cannot gate them. `RulesClassifier` field
 extraction is intentionally asymmetric in reliability: `Step.error`/`exception_type` come from
 OTel's stable "exception" event convention; `Step.tool_called`/`tool_input`/`tool_output` come
 from the GenAI semantic conventions, which are Development-stability and have already renamed

@@ -41,6 +41,7 @@ from triage.observability.otel import (
     set_span_dispatch_result,
     set_span_run_outcome,
 )
+from triage.observability.otel_capture import _capture_sink_var, _CaptureSink
 from triage.policy import FailurePolicy, RecoveryAction
 from triage.streaming import StreamRetryEvent
 from triage.suspension import InMemorySuspensionStore, SuspendedRun, SuspensionStore, make_token
@@ -61,6 +62,14 @@ def _safe_hook(fn: Callable[..., None], *args: Any) -> None:
 
 
 logger = logging.getLogger("triage")
+
+
+def _reset_capture_sink(token: contextvars.Token[_CaptureSink | None]) -> None:
+    try:
+        _capture_sink_var.reset(token)
+    except (ValueError, RuntimeError):
+        pass  # already reset, or reset from a different Context
+
 
 # ── contextvars for zero-signature-change injection ───────────────────────────
 
@@ -943,6 +952,8 @@ class Agent:
             self._current_state = {}
             self._pending_checkpoints = []
             self._compensators = []
+            capture_sink = _CaptureSink()
+            capture_token = _capture_sink_var.set(capture_sink)
 
             try:
                 if self._fn_is_async:
@@ -966,6 +977,7 @@ class Agent:
                             **kwargs,
                         )
                     )
+                self._harvest_captured_spans(capture_sink, capture_token)
                 await self._drain_checkpoints()
                 return result
 
@@ -976,11 +988,59 @@ class Agent:
             except BaseException as exc:
                 if not isinstance(exc, Exception):
                     raise  # CancelledError, KeyboardInterrupt, GeneratorExit — never recover
+                try:
+                    self._harvest_captured_spans(capture_sink, capture_token)
+                except TriageAbortError:
+                    await self._drain_checkpoints()
+                    raise
                 await self._drain_checkpoints()
 
                 kwargs, attempt, attempt_history, _ = await self._handle_failure(
                     exc, task, attempt, attempt_history, kwargs, _recovery_start_ref
                 )
+            finally:
+                # Covers escalate/abort/suspend/cancel paths that skip harvest, so the
+                # sink never leaks into the caller's context. Idempotent.
+                _reset_capture_sink(capture_token)
+
+    def _harvest_captured_spans(
+        self, sink: _CaptureSink, token: contextvars.Token[_CaptureSink | None]
+    ) -> None:
+        """End the attempt's span capture and record captured steps.
+
+        Manual ``record_step()`` wins: if the callable recorded any step this
+        attempt, captured spans are ignored. Safe to call twice for one attempt.
+        """
+        _reset_capture_sink(token)
+        if not sink.spans:
+            return
+        spans, sink.spans = sink.spans, []
+        if self._trajectory.steps:
+            logger.debug(
+                "[triage] %d captured span(s) ignored: callable recorded steps itself",
+                len(spans),
+                extra={"triage_event": "span_capture_ignored"},
+            )
+            return
+        try:
+            from triage.observability.otel_ingest import trajectory_from_spans
+
+            steps = trajectory_from_spans(spans, renumber=True).steps
+        except Exception:  # missing OTel or an unexpected span shape never breaks recovery
+            logger.warning(
+                "[triage] span capture conversion failed",
+                exc_info=True,
+                extra={"triage_event": "span_capture_error"},
+            )
+            return
+        if steps:
+            logger.info(
+                "[triage] recorded %d step(s) captured from OpenTelemetry spans",
+                len(steps),
+                extra={"triage_event": "span_capture_harvest"},
+            )
+        for step in steps:
+            self._record_step(step)
 
     async def _execute_action(
         self,
