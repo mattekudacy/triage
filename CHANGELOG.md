@@ -20,6 +20,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **`scripts/routing_vs_retry_bench.py`: triage vs plain retry on a real model** (roadmap theme 2).
+  A model answers a tool-using task through function calling while one real failure from corpora
+  D-F is injected per trial; five arms are compared (no recovery, error fed back to the model,
+  blind retry, always re-fetch the tool list, triage). Built and tested with a scripted model
+  only: **no real-model result yet.**
+
 - **Opt-in OTel span auto-capture in `Agent.run()`** (`triage/observability/otel_capture.py`).
   Install `SpanCollector()` on your tracer provider and a callable that emits spans but never
   calls `record_step()` gets its trajectory built from them, per attempt, on success and failure.
