@@ -152,7 +152,22 @@ Blended: 4/5 — not quoted on its own per CLAUDE.md's per-type-not-aggregate ru
 
 Sourcing negatives to the same standard as the positives (a real cited issue, transcribed) was harder than sourcing positives. Of the candidates read, none besides [LibreChat#12726](https://github.com/LibreChat-AI/LibreChat/issues/12726) qualified: [agent-framework#3161](https://github.com/microsoft/agent-framework/issues/3161) and [Flowise#3571](https://github.com/FlowiseAI/Flowise/issues/3571) had no diagnosis, [dify#47788](https://github.com/langgenius/dify/issues/47788) is not a multi-agent trajectory, and [langchain#27656](https://github.com/langchain-ai/langchain/issues/27656) and [openai-agents-python#5392](https://github.com/openai/openai-agents-python/issues/5392) are errors with no agent trajectory to judge. The LibreChat entry's cause is the reporter's analysis plus the fixing commits' titles, not a maintainer's diagnosis.
 
-**Not done:** the rerun for stability and any false-positive claim. Both need a model. To rerun: `TRIAGE_LLM_BASE_URL=https://api.groq.com/openai/v1 TRIAGE_LLM_API_KEY=$GROQ_API_KEY TRIAGE_LLM_MODEL=openai/gpt-oss-120b TRIAGE_LLM_MAX_TOKENS=500 PYTHONPATH=. python scripts/mast_mode_pilot_accuracy.py --repeats 5`.
+### Rerun with `--repeats 5` (2026-12-18)
+
+Run by the owner: `openai/gpt-oss-120b` on Groq (OpenAI-compatible endpoint), `--max-tokens 500`, 5 asks per entry, same prompt as the first run. The first run used the same model name on Ollama Cloud, so the two are the same model family through different hosts; this was not checked to be identical.
+
+| Mode | Correct answers |
+|---|---|
+| 2.5 Ignored Other Agent's Input | 10/10 (2 entries x 5) |
+| 2.4 Information Withholding | 5/5 (1 entry x 5) |
+| 1.4 Loss of Conversation History | 8/10 (2 entries x 5) |
+
+- **The 1.4 miss is not stable.** `github/copilot-cli#1180` was answered `1.4` 3 times and `2.4` 2 times. The first run's single miss on it (`2.4`) was therefore not a fixed property of the entry; the model is split on it. `langchain-ai/langgraph#2395` was `1.4` all 5 times. Five asks of one model are not independent evidence of how it behaves on other 1.4 cases.
+- **The one negative was answered wrongly 4 of 5 times** (`2.5` four times, `none` once) for `librechat-issue-12726`, a plain 500 error from graph validation that I expected to be the easiest negative. With n=1 this is not a false-positive rate. It is a warning sign: on the one entry where "none" was the answer, the model usually named a mode, which is the same direction as the override finding for `HybridClassifier` on single-agent failures. The earlier "4/5 recall" should not be quoted without it, because that figure had no way to show this.
+- **The ambiguous entry** (`openai-agents-python#348`) was answered `2.5`, one of its two plausible readings. The script's printed "ambiguous between its true label and '2.5'" line is awkward because that entry's `ambiguous_with` is itself `2.5`; the entry has no single label.
+- **What this does not show:** anything about the other nine MAST modes, other models, or negatives that are harder than this one. Corpus size is unchanged at 5 scorable positives and 1 negative.
+
+The negative result matters more than the recall: before any MAST mode is considered for a stable `FailureType` or a production prompt, the negative set needs to grow, and a prompt that answers `none` correctly needs to be found.
 
 ## Recommended phasing
 
