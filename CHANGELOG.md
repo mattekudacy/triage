@@ -20,6 +20,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Corpus F: 9 real gRPC errors with their status codes** (`tests/data/error_corpus_f.json`,
+  `scripts/gen_error_corpus_f.py`). Frozen and not scored; `RulesClassifier` ignores `grpc_status`.
+  `docs/known-limitations.md` records the mapping hypothesis and prediction first.
+
 - **MAST pilot: `--repeats` and a negatives file.** `scripts/mast_mode_pilot_accuracy.py --repeats N`
   prints how often each answer came back, and scores `tests/data/mast_pilot_negatives.json`
   (two real, cited entries — too few for a false-positive rate). Run once with

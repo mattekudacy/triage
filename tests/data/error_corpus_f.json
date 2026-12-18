@@ -1,0 +1,101 @@
+[
+  {
+    "exception_type": "_InactiveRpcError",
+    "error": "status = StatusCode.UNIMPLEMENTED\tdetails = \"Method not found!\"",
+    "label": "wrong_tool_called",
+    "provenance": "transcribed:nvidia-riva-python-clients-issue-59",
+    "source_url": "https://github.com/nvidia-riva/python-clients/issues/59",
+    "metadata": {
+      "grpc_status": 12
+    },
+    "notes": "asr offline_recognize reached stub.Recognize on a server that did not serve it. The issue gives no maintainer answer; the label rests on what UNIMPLEMENTED means (a method the service does not provide)."
+  },
+  {
+    "exception_type": "_InactiveRpcError",
+    "error": "status = StatusCode.UNIMPLEMENTED\tdetails = \"Method not found: google.logging.v2.ConfigServiceV2/CreateSink\"",
+    "label": "wrong_tool_called",
+    "provenance": "transcribed:floci-io-floci-gcp-issue-158",
+    "source_url": "https://github.com/floci-io/floci-gcp/issues/158",
+    "metadata": {
+      "grpc_status": 12
+    },
+    "notes": "create_sink against a GCP emulator that implements WriteLogEntries and ListLogEntries but not ConfigServiceV2."
+  },
+  {
+    "exception_type": "MethodNotImplemented",
+    "error": "google.api_core.exceptions.MethodNotImplemented: 501 Method not found.",
+    "label": "unknown",
+    "provenance": "transcribed:googleapis-google-cloud-python-issue-7591",
+    "source_url": "https://github.com/googleapis/google-cloud-python/issues/7591",
+    "metadata": {
+      "grpc_status": 12
+    },
+    "notes": "ADVERSARIAL. UNIMPLEMENTED, but per the maintainer the v1 endpoint was behind an allow list that was later removed, and retrying later worked. A different tool would not have helped; a retry would eventually. Label 'unknown' is a judgement call."
+  },
+  {
+    "exception_type": "_InactiveRpcError",
+    "error": "status = StatusCode.RESOURCE_EXHAUSTED\tdetails = \"grpc: received message larger than max (102533581 vs. 67108864)\"",
+    "label": "unknown",
+    "provenance": "transcribed:milvus-io-milvus-issue-21781",
+    "source_url": "https://github.com/milvus-io/milvus/issues/21781",
+    "metadata": {
+      "grpc_status": 8
+    },
+    "notes": "ADVERSARIAL. RESOURCE_EXHAUSTED because one insert batch exceeded the 64 MB message limit. Backing off and retrying the same batch cannot work, so 'external_fault' would be the wrong recovery. Nearest taxonomy member is arguably context_overflow; 'unknown' chosen. Judgement call."
+  },
+  {
+    "exception_type": "PermissionDenied",
+    "error": "google.api_core.exceptions.PermissionDenied: 403 Permission denied on resource project <MY GCP PROJECT NAME>.",
+    "label": "unknown",
+    "provenance": "transcribed:googleapis-python-secret-manager-issue-22",
+    "source_url": "https://github.com/googleapis/python-secret-manager/issues/22",
+    "metadata": {
+      "grpc_status": 7
+    },
+    "notes": "ADVERSARIAL. PERMISSION_DENIED because the reporter passed a project name instead of a project ID (their own words). No strategy fits; escalate is right."
+  },
+  {
+    "exception_type": "_InactiveRpcError",
+    "error": "status = StatusCode.UNAVAILABLE\tdetails = \"failed to connect to all addresses\"",
+    "label": "external_fault",
+    "provenance": "transcribed:tensorflow-serving-issue-1770",
+    "source_url": "https://github.com/tensorflow/serving/issues/1770",
+    "metadata": {
+      "grpc_status": 14
+    },
+    "notes": "GetModelMetadata over an insecure channel to 0.0.0.0:8500. The reporter's cause: only the REST port 8501 was published from their container. So a retry would not have helped in this instance, but the error as the client sees it is what UNAVAILABLE describes."
+  },
+  {
+    "exception_type": null,
+    "error": "[StatusCode.UNAVAILABLE] failed to connect to all addresses; last error: UNAVAILABLE: ipv4:0.0.0.0:8010: Socket closed",
+    "label": "external_fault",
+    "provenance": "transcribed:nvidia-nemo-guardrails-issue-272",
+    "source_url": "https://github.com/NVIDIA-NeMo/Guardrails/issues/272",
+    "metadata": {
+      "grpc_status": 14
+    },
+    "notes": "load_model calling is_model_ready on a Triton gRPC client. No cause or answer is given on the page."
+  },
+  {
+    "exception_type": null,
+    "error": "google tts deadline exceeded: 504 Deadline Exceeded",
+    "label": "timeout",
+    "provenance": "transcribed:livekit-agents-issue-2322",
+    "source_url": "https://github.com/livekit/agents/issues/2322",
+    "metadata": {
+      "grpc_status": 4
+    },
+    "notes": "First Google TTS call over gRPC streaming. The text already contains 'deadline exceeded', so the existing TIMEOUT pattern matches it and this entry cannot show a structural gain; it is here as a control."
+  },
+  {
+    "exception_type": null,
+    "error": "Status(StatusCode=\"InvalidArgument\", Detail=\"Wrong input: Vector dimension error: expected dim: 3072, got 0\")",
+    "label": "schema_mismatch",
+    "provenance": "transcribed:microsoft-semantic-kernel-issue-13587",
+    "source_url": "https://github.com/microsoft/semantic-kernel/issues/13587",
+    "metadata": {
+      "grpc_status": 3
+    },
+    "notes": "UpsertAsync to Qdrant 1.17 with an empty vector (the connector read a deprecated field). A malformed argument, so schema_mismatch. INVALID_ARGUMENT is also what a wrong tool name can produce, so the code alone cannot be the whole signal."
+  }
+]
