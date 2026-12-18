@@ -183,10 +183,14 @@ API shape and needs no waitlist or key — same relationship Ollama has to Anthr
   the larger negative set above and a model run, scored with `--repeats` and saved with `--out`.
   Same warning as `HybridClassifier`'s: a prompt-only nudge did not move the override rate
   there.
-- **Corpus F (gRPC status codes)** — optional. Tests whether the "protocol spec
-  guarantees a code's meaning" structural signal that worked for JSON-RPC (corpus E)
-  generalizes to another spec-backed protocol, or confirms corpus E's HTTP-code finding
-  isn't an artifact of that corpus's particular vendor mix.
+- **Corpus F (gRPC status codes)** — first slice done 2026-12-18: 9 real cited entries sourced and
+  frozen (`tests/data/error_corpus_f.json`), with the mapping hypothesis and a prediction written down
+  before any scoring (`docs/known-limitations.md`, "Corpus F scoping"). **Not scored, and `rules.py` does
+  not read `grpc_status`.** Only 3 entries are routing-sensitive, too few for a recall claim. Remaining:
+  source more routing-sensitive entries (UNIMPLEMENTED and INVALID_ARGUMENT cases), build the mapping from
+  the spec table alone, then score once. Tests whether the "protocol spec guarantees a code's meaning"
+  signal that worked for JSON-RPC (corpus E) generalizes, or confirms corpus E's HTTP-code finding isn't an
+  artifact of that corpus's particular vendor mix.
 - **Widening `_HTTP_EXTERNAL_STATUS_CODES` to include 404/400/422** — considered and
   rejected for now. Would recover some of corpus E's routing-sensitive gap, at the
   direct cost of `RulesClassifier`'s 100%-precision-by-construction guarantee. Not a

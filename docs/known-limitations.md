@@ -403,6 +403,44 @@ python examples/benchmark.py                         # synthetic suite
 
 Add your own cases to `examples/benchmark.py`'s `CASES` list to measure coverage for your specific stack.
 
+### Corpus F scoping: do gRPC status codes generalize the JSON-RPC result?
+
+Corpus E found that a structural code helps where a spec fixes its meaning (JSON-RPC `-32601`,
+`-32700`) and does nothing for HTTP-only vendors, whose real "wrong tool" and "bad schema" failures
+use the ambiguous `404`/`400`/`422`. gRPC is another protocol whose status codes are defined by the
+protocol itself, so it is the natural test of whether that finding is about JSON-RPC or about specs.
+
+**Status: sourced and frozen, not scored.** `tests/data/error_corpus_f.json` holds 9 real, cited
+entries (generator: `scripts/gen_error_corpus_f.py`), each with `metadata["grpc_status"]`.
+`RulesClassifier` does not read `grpc_status`, and nothing here changes `rules.py`. **The corpus is
+too small for a recall claim:** only 3 entries are routing-sensitive (two `wrong_tool_called`, one
+`schema_mismatch`), against 9 in corpus E. It should grow before it is scored.
+
+**Hypothesis, written before any scoring.** The repo's rule is that a structural code is matched only
+when it has one unambiguous failure type, keeping 100% precision by construction. Applying that rule to
+the gRPC spec's own wording ([status codes](https://grpc.github.io/grpc/core/md_doc_statuscodes.html)):
+
+| Code | Spec wording | Would be matched? | Why |
+|---|---|---|---|
+| 4 `DEADLINE_EXCEEDED` | "The deadline expired before the operation could complete." | `timeout` | one meaning |
+| 14 `UNAVAILABLE` | "The service is currently unavailable. This is most likely a transient condition ... retrying with a backoff." | `external_fault` | one meaning |
+| 12 `UNIMPLEMENTED` | "The operation is not implemented or is not supported/enabled in this service." | no | "not enabled" also covers an allow list (googleapis#7591 in corpus F), where a different tool would not help |
+| 8 `RESOURCE_EXHAUSTED` | "Some resource has been exhausted, perhaps a per-user quota, or perhaps the entire file system is out of space." | no | quota and message-size limits (milvus#21781) need opposite recoveries |
+| 3 `INVALID_ARGUMENT` | "The client specified an invalid argument." | no | shared by a bad tool name and a bad argument shape, like JSON-RPC `-32602` |
+| 7, 16 | permission / authentication | no | no recovery strategy fits |
+
+**Prediction.** If that mapping were built, the structural signal would help only the self-healing
+group (`timeout`, `external_fault`), where retry works whatever the label. It would add nothing for the
+routing-sensitive types, because the gRPC codes real systems return for "wrong tool" (12) and "bad
+schema" (3) are the ambiguous ones. In that case the JSON-RPC result would be about JSON-RPC's
+dedicated `-32601`, not about spec-defined codes in general. The alternative, mapping 12 to
+`wrong_tool_called` anyway, would likely recover both `wrong_tool_called` entries and wrongly label the
+allow-list entry, which is the precision cost the repo has so far refused to pay.
+
+**What would change this.** More routing-sensitive entries; or a finding that most `UNIMPLEMENTED`
+errors in practice really are wrong-method calls. Neither is known yet. The scoring pass should happen
+once, after a mapping is built from the table above and before any edit prompted by a score.
+
 ### Error messages are framework- and locale-dependent
 
 `RulesClassifier` patterns are written for English-language error messages from major Python SDKs (OpenAI, Anthropic, LangGraph, botocore, and other common providers). If your framework surfaces errors in a different language or format, pattern coverage will be lower. In that case, supply a custom classifier or use `LLMClassifier`.
