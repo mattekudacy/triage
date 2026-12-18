@@ -108,6 +108,8 @@ nav:
     - Classifiers: api/classifiers.md
     - Checkpoints: api/checkpoints.md
     - Strategies: api/strategies.md
+    - Cost & Usage: api/cost.md
+    - Feedback & Corrections: api/feedback.md
 
 extra:
   social:
