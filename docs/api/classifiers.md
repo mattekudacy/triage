@@ -60,6 +60,14 @@ Rules fire in order; first match wins:
         - aclassify
         - reset_call_count
 
+## calibrate_threshold
+
+::: triage.calibration.calibrate_threshold
+
+::: triage.calibration.ThresholdCalibration
+
+::: triage.calibration.ThresholdScore
+
 ## SystemOneClassifier
 
 ::: triage.classifier.systemone.SystemOneClassifier

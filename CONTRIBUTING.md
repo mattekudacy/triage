@@ -80,6 +80,7 @@ triage/            — core library (no framework imports; see rules below)
   observability/   — OTel spans + metrics (lazy import, safe without the SDK)
   bench.py         — run_benchmark(), BenchReport
   feedback.py      — Correction, record_correction(), coverage_report()
+  calibration.py   — calibrate_threshold() — threshold suggestion from corrections
   testing.py       — make_step(), RecordingAgent, assert_classifies_as()
 tests/             — one file per source module, pytest-asyncio auto mode
 examples/          — runnable demos

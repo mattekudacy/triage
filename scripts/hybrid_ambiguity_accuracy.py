@@ -107,6 +107,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, TypeVar
 
+from triage.calibration import _select_threshold
 from triage.classifier.base import ClassificationResult
 from triage.classifier.hybrid import HybridClassifier
 from triage.classifier.llm import (
@@ -342,29 +343,11 @@ def _evaluate(samples: list[dict[str, Any]], threshold: float) -> dict[str, Any]
 
 
 def _choose_threshold(samples: list[dict[str, Any]]) -> tuple[float | None, list[dict[str, Any]]]:
-    """Return (suggested threshold, one table row per distinct behaviour).
-
-    The gate is ``confidence >= threshold``, so every threshold in (previous
-    observed confidence, p] behaves like p. Take the widest run of best-scoring
-    intervals and suggest its midpoint, to leave margin on both sides. Returns
-    None when nothing beats 0.5, which refusing every answer already scores.
-    """
-    points = sorted({0.0, 1.0} | {float(s["confidence"]) for s in samples if "confidence" in s})
-    rows = [_evaluate(samples, p) for p in points]
-    best = max(row["score"] for row in rows)
-    if best <= 0.5:
-        return None, rows
-    runs: list[tuple[float, float]] = []
-    previous_best = False
-    for i, row in enumerate(rows):
-        is_best = row["score"] == best
-        if is_best:
-            low = runs.pop()[0] if previous_best else (points[i - 1] if i else 0.0)
-            runs.append((low, points[i]))
-        previous_best = is_best
-    low, high = max(runs, key=lambda run: (run[1] - run[0], run[1]))
-    middle = round((low + high) / 2, 3)
-    return (middle if low < middle <= high else high), rows
+    """Return (suggested threshold, one table row per distinct behaviour),
+    using the same selection rule as triage.calibration.calibrate_threshold()."""
+    confidences = [float(s["confidence"]) for s in samples if "confidence" in s]
+    chosen, points = _select_threshold(confidences, lambda t: _evaluate(samples, t)["score"])
+    return chosen, [_evaluate(samples, p) for p in points]
 
 
 def _print_sweep(samples: list[dict[str, Any]]) -> None:

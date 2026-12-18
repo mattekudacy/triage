@@ -865,6 +865,7 @@ triage/
     rules.py           RulesRiskScorer — destructive pattern detection
   bench.py             run_benchmark(), BenchReport, BenchResult
   feedback.py          Correction, record_correction(), load_corrections()
+  calibration.py       calibrate_threshold() — threshold suggestion from corrections
   testing.py           make_step(), RecordingAgent, assert_classifies_as()
 ```
 
