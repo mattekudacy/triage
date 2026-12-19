@@ -14,6 +14,7 @@ All are run from the repo root with `PYTHONPATH=.`.
 | `llm_classifier_accuracy.py` | Scores corpus D with `LLMClassifier`/`HybridClassifier` alongside `RulesClassifier` — **requires an LLM backend**, makes real calls |
 | `hybrid_ambiguity_accuracy.py` | Measures `HybridClassifier`'s override rate on genuinely-ambiguous inputs — **requires an LLM backend**, makes real calls. `--systemone --sweep` measures `SystemOneClassifier` instead and needs a `laya-serve` or Jev key |
 | `mast_mode_pilot_accuracy.py` | Pilot: can an LLM tell apart 3 of the 12 semantic-only MAST modes (2.5, 2.4, 1.4)? Separate experimental prompt, does not touch `LLMClassifier` — **requires an LLM backend**, makes real calls |
+| `routing_vs_retry_bench.py` | End to end: does triage beat plain retry on a real model? Five arms (no recovery, error fed back, blind retry, always re-fetch tools, triage) over real error strings from corpora D-F — **requires an OpenAI-compatible model** (Ollama by default), makes real calls. `--stub` is a wiring check only. Do not tune `rules.py` from its output |
 | `make_demo_corrections.py` | Writes a `corrections.jsonl` from the training corpora so `calibrate_threshold()` can be tried end to end — a plumbing check, not a measurement; makes no API calls |
 
 All three "requires an LLM backend" scripts are **open by default, no key needed**: with
