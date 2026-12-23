@@ -125,6 +125,25 @@ async def test_model_failure_is_excluded_not_scored(arm: str) -> None:
     assert s[arm]["harness_errors"] == len(trials)
 
 
+async def test_dead_endpoint_aborts_early_and_names_the_error(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit, match="all failed with harness errors"):
+        await bench.run_bench(
+            _BrokenModel(),
+            corpora=["d"],
+            runs=1,
+            max_retries=2,
+            max_turns=4,
+            classifier_name="rules",
+            limit=10,
+            arms=("blind_retry",),
+        )
+    err = capsys.readouterr().err
+    assert err.count("harness error (") == 1  # the same message is printed once
+    assert "429 from the bench's own model" in err
+
+
 def test_report_marks_stub_runs() -> None:
     meta = {
         "model": "stub",

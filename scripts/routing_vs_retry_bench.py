@@ -552,6 +552,9 @@ def _make_classifier(name: str, entry: dict[str, Any]) -> Any:
     raise SystemExit(f"unknown classifier {name!r}")
 
 
+_FAIL_FAST_TRIALS = 8  # an all-harness-error prefix this long means the endpoint is dead
+
+
 async def run_bench(
     model: ChatModel,
     *,
@@ -568,6 +571,7 @@ async def run_bench(
         entries = entries[:limit]
     items = list(PRICES)
     trials: list[Trial] = []
+    seen_errors: set[str] = set()
     for run in range(runs):
         for k, (corpus, idx, entry) in enumerate(entries):
             item = items[(k + run) % len(items)]
@@ -584,6 +588,18 @@ async def run_bench(
                     classifier=_make_classifier(classifier_name, entry),
                 )
                 trials.append(t)
+                if t.harness_error:
+                    if t.error not in seen_errors:
+                        seen_errors.add(t.error or "")
+                        print(
+                            f"harness error ({t.arm}, {t.corpus}#{t.index}): {t.error}",
+                            file=sys.stderr,
+                        )
+                    if len(trials) == _FAIL_FAST_TRIALS and all(x.harness_error for x in trials):
+                        raise SystemExit(
+                            f"first {_FAIL_FAST_TRIALS} trials all failed with harness errors: "
+                            "the model endpoint is unreachable or rejecting calls; aborting"
+                        )
         print(f"run {run + 1}/{runs} done ({len(trials)} trials)", file=sys.stderr)
     return trials, skipped
 
