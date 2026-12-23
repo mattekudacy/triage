@@ -1,0 +1,53 @@
+name: PR real-model check
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: PR number
+        required: true
+      limit:
+        description: Number of corpus entries (keep small for a quick test)
+        default: "5"
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Refuse PRs from forks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+        run: |
+          repo=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.repo.full_name)
+          test "$repo" = "$GITHUB_REPOSITORY"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/pull/${{ inputs.pr }}/head
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - run: pip install -e ".[openai]"
+
+      - name: Run benchmark
+        env:
+          PYTHONPATH: .
+          LIMIT: ${{ inputs.limit }}
+          TRIAGE_LLM_BASE_URL: ${{ vars.TRIAGE_LLM_BASE_URL }}
+          TRIAGE_LLM_MODEL: ${{ vars.TRIAGE_LLM_MODEL }}
+          TRIAGE_LLM_API_KEY: ${{ secrets.TRIAGE_LLM_API_KEY }}
+        run: python scripts/routing_vs_retry_bench.py --limit "$LIMIT" --out bench.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench-pr-${{ inputs.pr }}
+          path: bench.json
